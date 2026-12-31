@@ -3,7 +3,8 @@ param(
     [string]$BasePortableRoot = "$env:LOCALAPPDATA\Programs\Windhawk-Custom-Portable",
     [string]$FallbackRuntimeRoot = "$env:ProgramFiles\Windhawk",
     [string]$OutputInstallerPath,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [string]$BuildOutputRoot
 )
 
 $ErrorActionPreference = 'Stop'
@@ -196,7 +197,11 @@ function Copy-OptionalFile {
     return $true
 }
 
-$installerBuildRoot = Join-Path $RepoRoot 'artifacts\portable-build'
+$installerBuildRoot = if ($BuildOutputRoot) {
+    [IO.Path]::GetFullPath($BuildOutputRoot)
+} else {
+    Join-Path $RepoRoot 'artifacts\portable-build'
+}
 $extensionRepoRoot = Join-Path $RepoRoot 'src\vscode-windhawk'
 $webviewRepoRoot = Join-Path $RepoRoot 'src\vscode-windhawk-ui'
 $portableAppConfigPath = Join-Path $BasePortableRoot 'windhawk.ini'
@@ -222,6 +227,9 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Runtime dependency check failed. Staging was not changed.'
 }
 & $nativeCheck -Root $nativeRoot
+if ($BuildOutputRoot -and (Test-Path -LiteralPath $installerBuildRoot)) {
+    throw 'Choose a new directory for -BuildOutputRoot'
+}
 
 $runtimeCompiler = Join-Path $BasePortableRoot 'Compiler'
 if (!(Test-Path -LiteralPath (Join-Path $runtimeCompiler 'bin\clang++.exe')) -and $FallbackRuntimeRoot) {
@@ -318,9 +326,8 @@ Invoke-Step -Message 'Stage extension and webview' -Action {
     foreach ($file in 'package.json','package.nls.json','README.md') {
         Copy-Item -LiteralPath (Join-Path $extensionRepoRoot $file) -Destination $extensionTargetRoot
     }
-    Copy-Item -LiteralPath (Join-Path $RepoRoot 'LICENSE') -Destination (Join-Path $extensionTargetRoot 'LICENSE.txt')
-    & node (Join-Path $RepoRoot 'scripts\check-dependencies.mjs') --runtime (Join-Path $stagingRoot 'UI')
-    if ($LASTEXITCODE) { throw 'The staged editor failed the runtime check' }
+    Copy-Item -LiteralPath (Join-Path $extensionRepoRoot 'LICENSE') -Destination (Join-Path $extensionTargetRoot 'LICENSE.txt')
+    & (Join-Path $RepoRoot 'scripts\check-portable.ps1') -Root $stagingRoot
 }
 
 Invoke-Step -Message 'Compile the portable installer' -Action {

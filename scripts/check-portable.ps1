@@ -3,6 +3,7 @@ param([Parameter(Mandatory)][string]$Root)
 # Shared read-only preflight for staged installs and Program Files updates.
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path -LiteralPath $Root).ProviderPath
+$repo = Split-Path -Parent $PSScriptRoot
 $ini = Join-Path $Root 'windhawk.ini'
 $storage = @{}
 $inStorage = $false
@@ -24,6 +25,10 @@ if ($LASTEXITCODE) { throw 'Unsupported portable editor metadata' }
 & (Join-Path $PSScriptRoot 'check-native-release.ps1') -Root $Root -EngineRelativePath $storage.EnginePath
 
 $extension = 'UI\resources\app\extensions\windhawk'
+& node (Join-Path $PSScriptRoot 'check-extension-files.mjs') (Join-Path $Root $extension)
+if ($LASTEXITCODE) { throw 'Packaged extension files differ from the checkout' }
+& node (Join-Path $PSScriptRoot 'check-webview.mjs') (Join-Path $repo 'src\vscode-windhawk-ui') (Join-Path $Root "$extension\webview")
+if ($LASTEXITCODE) { throw 'Incomplete or invalid packaged webview' }
 foreach ($file in @('Compiler\bin\clang++.exe', "$extension\dist\extension.js",
         "$extension\dist\fs-ext\build\Release\fs_ext.node", "$extension\webview\index.html",
         (Join-Path $storage.EnginePath 'engine.ini'))) {

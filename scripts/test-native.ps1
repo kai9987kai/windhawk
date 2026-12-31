@@ -27,8 +27,13 @@ $targets = @(
 foreach ($target in $targets) {
     $label = "$($target.Project) $($target.Platform)"
     Write-Output "Building $label"
-    & msbuild.exe $solution /nologo /m /verbosity:minimal "/t:$($target.Project):Rebuild" /p:Configuration=Release "/p:Platform=$($target.Platform)"
-    if ($LASTEXITCODE) { throw "Build failed for $label" }
+    if ($target.Platform -eq 'x64') {
+        # The load test always rebuilds the DLL it runs unless it has a receipt.
+        & (Join-Path $PSScriptRoot 'test-engine-load.ps1') -Architecture x64
+    } else {
+        & msbuild.exe $solution /nologo /m /verbosity:minimal "/t:$($target.Project):Rebuild" /p:Configuration=Release "/p:Platform=$($target.Platform)"
+        if ($LASTEXITCODE) { throw "Build failed for $label" }
+    }
     $file = Join-Path $release $target.File
     $bytes = [IO.File]::ReadAllBytes($file)
     $offset = [BitConverter]::ToInt32($bytes, 60)
@@ -47,8 +52,6 @@ foreach ($target in $targets) {
         Write-Output "Verified $label architecture and $($expected.Count) exports"
     }
 }
-
-& (Join-Path $PSScriptRoot 'test-engine-load.ps1') -Architecture x64
 
 # Only write a receipt after all configurations and the isolated test pass.
 $hashes = [ordered]@{}

@@ -9,7 +9,9 @@ const workspace = process.argv[2]
   ? resolve(process.argv[2])
   : fileURLToPath(new URL('../src/vscode-windhawk-ui/', import.meta.url));
 const source = join(workspace, 'apps/vscode-windhawk-ui/src');
-const dist = join(workspace, 'dist/apps/vscode-windhawk-ui');
+const dist = process.argv[3]
+  ? resolve(process.argv[3])
+  : join(workspace, 'dist/apps/vscode-windhawk-ui');
 const html = readFileSync(join(dist, 'index.html'), 'utf8');
 
 // The extension inserts its own base URL and CSP using the literal head tag.

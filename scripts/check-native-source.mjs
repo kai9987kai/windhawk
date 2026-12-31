@@ -21,6 +21,16 @@ if (fingerprint !== expected) {
   );
 }
 git('diff', '--quiet', '--', ...nativeRoots);
+// The index alone cannot see a local header or an MSBuild override. Include
+// ignored files in this check while allowing the normal compiler outputs.
+const extra = git('ls-files', '--others', '-z', '--', 'src/windhawk', 'shared')
+  .split('\0')
+  .find((name) =>
+    /\.(c|cc|cpp|cxx|h|hh|hpp|hxx|inc|inl|asm|rc|def|props|targets|vcxproj|vcxproj\.user)$/i.test(
+      name,
+    ),
+  );
+if (extra) throw new Error(`Unexpected native build input: ${extra}`);
 
 const tracked = git('ls-files', '-z').split('\0').filter(Boolean);
 for (const file of tracked) {

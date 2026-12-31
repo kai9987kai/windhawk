@@ -35,47 +35,27 @@ The current fork now exposes runtime diagnostics in the About page, surfaces sto
 
 The Windhawk source code can be found in the `src` folder, which contains the following subfolders:
 
-* `windhawk`: The code of the main `windhawk.exe` executable and the 32-bit and 64-bit `windhawk.dll` engine libraries.
+* `windhawk`: The code of the main `windhawk.exe` executable and the Win32, x64 and ARM64 `windhawk.dll` engine libraries.
 
 * `vscode-windhawk`: The code of the VSCode extension that is responsible for UI operations such as installing mods and listing installed mods.
 
 * `vscode-windhawk-ui`: The UI part of the VSCode extension.
 
-A simple way to get started is by extracting the portable version of Windhawk with the official installer, building the part of Windhawk that you want to modify, and then replacing the corresponding files in the portable version with the newly built files.
+## Development and portable packages
 
-## Development
+Start with a fresh checkout of the reviewed source. [Contributor instructions](CONTRIBUTING.md#native-build-prerequisites) cover the Visual Studio components, npm installs, isolated engine tests and installer checks. Avoid reusing a previous checkout's ignored build files.
 
-Contributor setup, verified validation commands, and native build prerequisites are documented in [CONTRIBUTING.md](CONTRIBUTING.md).
+On Windows x64, `./scripts/test-native.ps1` rebuilds the app and all three engine targets, checks their architectures and exports, tests local loading and records the hashes that the packager requires. `./scripts/test-installer.ps1` checks installation, upgrades, rollback and data preservation in a disposable directory.
 
-## Portable installer build
+The [Windows integration test](.github/workflows/project-quality.yml) uses the locked Electron binary, an editor test manifest and an inert compiler file. It exercises the production extension, webview and installer in temporary folders. It does not test a full editor distribution or publish an installer.
 
-This fork includes a portable packaging flow that bundles the rebuilt native binaries, the VS Code extension, and the React webview into a custom installer.
-
-Typical packaging flow:
-
-1. Refresh the native Release binaries:
-
-```powershell
-$vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
-  -latest -products * -property installationPath
-cmd /c "call `"$vsPath\VC\Auxiliary\Build\vcvars64.bat`" && cd /d src\windhawk && build.bat Release"
-```
-
-2. Run the packaging script from the repository root. It rebuilds the webview and extension by default before staging the portable payload:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File artifacts\installer-build\build_custom_portable.ps1
-```
-
-If `src\windhawk\build.bat` doesn't detect the local Visual Studio installation automatically, a Visual Studio developer shell or the explicit `vswhere` + `vcvars64.bat` sequence above is the supported fallback.
-
-The script produces `artifacts/windhawk-custom-portable-installer.exe` and `artifacts/portable-build/windhawk-custom-portable.zip`, refreshes the staged portable payload used by the installer stub, and expects a portable Windhawk baseline at `%LOCALAPPDATA%\Programs\Windhawk-Custom-Portable`. Use `-SkipBuild` only when you intentionally want to reuse the current webview and extension outputs.
+[Portable release packaging](CONTRIBUTING.md#portable-release-packaging) requires a separately verified, compatible editor and compiler. The tools reject missing or mismatched editor metadata, changed native binaries and unexpected bundled starter files. See [dependency checks](docs/dependency-checks.md) for the limits of these checks.
 
 ## UI preview
 
 The React webview lives in `src/vscode-windhawk-ui` and can be iterated on independently from the native C++ binaries.
 
-Use Node.js 24 and npm 11 for a local preview.
+Use Node.js 24.15 or later in the 24.x line and npm 11 for a local preview.
 
 1. `cd src/vscode-windhawk-ui`
 2. `npm ci --ignore-scripts --no-audit --no-fund`

@@ -16,21 +16,24 @@ if ($env:VSCMD_ARG_TGT_ARCH -ne $Architecture) {
     $hostArch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
     Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=$Architecture -host_arch=$hostArch"
 }
-if ($Architecture -eq 'arm64') {
-    # This independent ARM64 runner has no binaries from the x64 build job.
-    if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne 'Arm64') {
-        throw 'Use a Windows ARM64 host for this load test'
-    }
-    $toolset = if ([int]$env:VSCMD_VER.Split('.')[0] -ge 18) { 'v145' } else { 'v143' }
-    & msbuild.exe "$native\windhawk.sln" /nologo /m /verbosity:minimal /t:engine:Rebuild /p:Configuration=Release /p:Platform=ARM64 "/p:PlatformToolset=$toolset"
-    if ($LASTEXITCODE) { throw 'Native ARM64 rebuild failed' }
-} elseif ($Architecture -eq 'x86') {
+if ($Architecture -eq 'x86') {
     & (Join-Path $PSScriptRoot 'check-native-release.ps1') -Root $release
+} else {
+    # A standalone test must never load a leftover DLL from a previous checkout.
+    if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne $Architecture) {
+        throw "Use a Windows $Architecture host for this load test"
+    }
+    $platform = if ($Architecture -eq 'arm64') { 'ARM64' } else { 'x64' }
+    $toolset = if ([int]$env:VSCMD_VER.Split('.')[0] -ge 18) { 'v145' } else { 'v143' }
+    & msbuild.exe "$native\windhawk.sln" /nologo /m /verbosity:minimal /t:engine:Rebuild /p:Configuration=Release "/p:Platform=$platform" "/p:PlatformToolset=$toolset"
+    if ($LASTEXITCODE) { throw "Native $platform rebuild failed" }
 }
 
 Write-Output "Testing $Architecture engine loading and storage"
 $tests = Join-Path $root 'tests\native'
-$temp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("windhawk-native-" + [guid]::NewGuid().ToString('N')))
+$parent = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).ProviderPath
+$name = 'windhawk-native-' + [guid]::NewGuid().ToString('N')
+$temp = New-Item -ItemType Directory -Path (Join-Path $parent $name)
 Push-Location $temp.FullName
 try {
     & cl.exe /nologo /std:c++20 /EHsc /DUNICODE /D_UNICODE "/I$tests" "/I$native\shared" "/I$native\shared\libraries" "/I$native\engine" "$tests\portable.cpp" "$native\shared\portable_settings.cpp" advapi32.lib /Fe:portable-check.exe
@@ -39,4 +42,11 @@ try {
     if ($LASTEXITCODE) { throw 'Native smoke test failed' }
 } finally {
     Pop-Location
+    $actual = (Resolve-Path -LiteralPath $temp.FullName).ProviderPath
+    if ($actual -ne [IO.Path]::GetFullPath((Join-Path $parent $name)) -or
+        $name -notmatch '^windhawk-native-[0-9a-f]{32}$' -or
+        ((Get-Item -LiteralPath $actual).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Unexpected native test location'
+    }
+    Remove-Item -LiteralPath $actual -Recurse -Force
 }

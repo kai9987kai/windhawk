@@ -27,6 +27,36 @@ describe('Installed mods in the sample webview', () => {
     cy.get('body').should('not.contain.text', 'explore.presets.');
   });
 
+  it('preserves the process exclusions and discards unsaved edits', () => {
+    cy.contains('button', /^Settings$/).click();
+    cy.contains('.ant-collapse-header', 'Advanced settings').click();
+    cy.contains('button', 'More advanced settings').click();
+    cy.get('[role="dialog"]').within(() => {
+      cy.contains('Process exclusion list').should('exist');
+      cy.contains('Process inclusion list').should('exist');
+      for (const text of [
+        'Exclude critical system processes',
+        'Exclude known incompatible programs',
+        'Exclude well-known games',
+      ]) {
+        cy.contains('label', text).find('input').should('be.checked');
+      }
+      cy.get('textarea').should('have.length', 2);
+      cy.get('textarea').first().clear();
+      cy.get('textarea').first().type('discard-me.exe');
+      cy.get('textarea').first().should('have.value', 'discard-me.exe');
+      cy.contains('button', 'Save and restart Windhawk').should('exist');
+      cy.contains('button', 'Cancel').click();
+    });
+    cy.get('[role="dialog"]:visible').should('not.exist');
+    cy.contains('button', 'More advanced settings').click();
+    cy.get('[role="dialog"] textarea')
+      .first()
+      .invoke('val')
+      .should('not.contain', 'discard-me.exe');
+    cy.get('[role="dialog"]').contains('button', 'Cancel').click();
+  });
+
   it('preserves saved snapshots while comparing temporary JSON', () => {
     openInventory();
     cy.saveSnapshot('Before');

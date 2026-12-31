@@ -53,53 +53,47 @@ To run the browser suite after the checks above, use `npx cypress install` follo
 
 ## Native build prerequisites
 
-The native solution is Windows-only and requires Visual Studio 2022 or the equivalent MSBuild + C++ build tools with a recent Windows SDK installed.
+Use a clean checkout on an isolated Windows x64 machine with PowerShell 7, Visual Studio 2022, the v143 desktop C++ tools for x86, x64 and ARM64, ATL, a Windows SDK and the .NET Framework 4.x C# compiler. Use the Node and npm versions above. The Python starter test also needs Python 3.10 or newer on PATH. Keep all historical build products and installers out of this checkout. Review [the native source baseline](SECURITY.md) before changing it.
 
-Open `src/windhawk/windhawk.sln` in Visual Studio, or build it from a Visual Studio developer shell.
-
-### Native build shortcut
-
-If `src\windhawk\build.bat` doesn't find the expected Visual Studio path automatically, enter a Visual Studio developer command prompt first and then run:
+Run at the repository root on Windows x64. Use a fresh PowerShell session for each target to avoid carrying over a previous Visual Studio environment.
 
 ```powershell
-cd src\windhawk
-build.bat Release
+node scripts/check-native-source.mjs
+pwsh -NoProfile -File ./scripts/test-native.ps1
+pwsh -NoProfile -File ./scripts/test-engine-load.ps1 -Architecture x86
+pwsh -NoProfile -File ./scripts/test-installer.ps1
 ```
 
-That keeps the native build working even when the installed Visual Studio path differs from the hardcoded fallback inside `build.bat`.
+Stop on any failure. The first build produces the Win32 application and Win32, x64 and ARM64 engines, checks their PE machine types and required exports, and loads the x64 engine into a disposable test process. It records SHA-256 hashes of the executable, three DLLs and three import libraries in `src/windhawk/Release/verified-native.json`. A build through Visual Studio or `build.bat` alone does not produce this receipt. The Win32 test verifies the receipt before loading. On a separate Windows ARM64 machine, run `pwsh -NoProfile -File ./scripts/test-engine-load.ps1 -Architecture arm64` to build and load the ARM64 engine natively.
 
-If you need to discover the current Visual Studio install path first, `vswhere` plus `vcvars64.bat` is the most reliable fallback:
+The load tests exercise portable storage including Unicode and binary values. They do not start Windhawk, run a mod, install a service or change global settings. The installer test compiles the real stub with an inert payload and checks installation, a locked-file rollback, upgrades, reinstall, data preservation and rejection of invalid inputs.
+
+### Isolated package test
+
+After the native checks, run the following on the isolated x64 machine. The test rebuilds the extension, including its native file-lock module, and the production webview. Use a fresh checkout because the builds replace local output directories.
 
 ```powershell
-$vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
-  -latest -products * -property installationPath
-cmd /c "call `"$vsPath\VC\Auxiliary\Build\vcvars64.bat`" && cd /d src\windhawk && build.bat Release"
+npm ci --prefix src/vscode-windhawk --ignore-scripts --no-audit --no-fund
+npm ci --prefix src/vscode-windhawk-ui --ignore-scripts --no-audit --no-fund
+node src/vscode-windhawk/node_modules/electron/install.js
+pwsh -NoProfile -File ./scripts/test-portable.ps1
 ```
 
-## Notes
-
-- The extension package includes native runtime dependencies. For lint and typecheck-only verification, `--ignore-scripts` avoids unnecessary rebuild steps.
-- If you add new automated checks, prefer commands that can run headlessly in CI.
+The test uses the checksum-verified Electron binary with a minimal editor manifest and an inert compiler marker. It runs the installer without shortcuts, compares installed native and authoring files, renders the Python starter and loads the production extension with a minimal VS Code API stub. It tests both staged installation paths and validates installed-mode configuration against a temporary fixture. Staging, the ZIP and the test installer stay inside the test directory. This test does not exercise editor startup, mod compilation, a full VS Code session or a machine-wide installation.
 
 ## Portable release packaging
 
-The old generated installer, archive and staged editor have been retired from the source tree. Never reuse those copies. The manifest check runs before staging and covers the Electron target, cookie, xml2js and the clangd extension's esbuild declaration. It also applies when skipping a build. Missing or incompatible runtime metadata must be resolved before packaging. A passing manifest check cannot establish the provenance of the editor binary or compatibility of native modules. See [dependency checks](docs/dependency-checks.md).
+Use a trusted, independently verified portable baseline with a versioned `EnginePath` in `windhawk.ini`. Verify its editor executable, compiler, auxiliary libraries and optional helper before use. Confirm that the editor really uses the Electron version locked in the extension, and run the production extension with that editor on each supported architecture. See [dependency checks](docs/dependency-checks.md). Do not change runtime metadata to make an incompatible editor pass.
 
-- Refresh the native binaries first. The packaging script does not rebuild `src\windhawk\Release` for you.
-- A verified native-build fallback is:
+After the build, audit and compatibility checks, supply the baseline explicitly. Setting an empty fallback keeps the build from copying missing components from a local installation.
 
 ```powershell
-$vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
-  -latest -products * -property installationPath
-cmd /c "call `"$vsPath\VC\Auxiliary\Build\vcvars64.bat`" && cd /d src\windhawk && build.bat Release"
+./artifacts/installer-build/build_custom_portable.ps1 -BasePortableRoot $trustedBaseline -FallbackRuntimeRoot ''
 ```
 
-- The supported packaging script is `artifacts/installer-build/build_custom_portable.ps1`.
-- Run it from the repository root with `powershell -ExecutionPolicy Bypass -File artifacts\installer-build\build_custom_portable.ps1`.
-- It expects a portable baseline install at `%LOCALAPPDATA%\Programs\Windhawk-Custom-Portable` and reads `windhawk.ini` from that location to determine the active engine path.
-- The script rebuilds the webview and extension by default, overlays the latest native binaries from `src/windhawk/Release`, rewrites the portable runtime config, and emits both `artifacts/windhawk-custom-portable-installer.exe` and `artifacts/portable-build/windhawk-custom-portable.zip`.
-- Use `-SkipBuild` only when you deliberately want to reuse the current webview and extension outputs while repackaging the portable payload.
-- If you change installer behavior, payload layout, or runtime config rewriting, keep `artifacts/installer-build/InstallerStub.cs` and `artifacts/installer-build/build_custom_portable.ps1` aligned so the release artifact and the packaged payload stay in sync.
+The builder verifies the native receipt, rebuilds the webview and extension, creates fresh staging and verifies the packaged files. By default it writes `artifacts/windhawk-custom-portable-installer.exe`, `artifacts/portable-build/windhawk-custom-portable.zip` and `artifacts/portable-build/staging`. To separate another build, pass a new directory with `-BuildOutputRoot` and a separate `-OutputInstallerPath`. `-SkipBuild` reuses existing webview and extension outputs and still requires the runtime, native and package checks. Use it only for outputs you have already verified.
+
+`./scripts/check-portable.ps1 -Root $staging` checks a staged package against the current checkout and native receipt. Both installation helpers support `-ValidateOnly` for read-only preflight. Keep the two copies of `InstallerStub.cs` identical. Keep all generated files out of Git.
 
 ## AI-assisted mod authoring
 

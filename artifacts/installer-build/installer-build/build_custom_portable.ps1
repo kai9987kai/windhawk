@@ -4,6 +4,7 @@ param(
     [string]$BasePortableRoot,
     [string]$OutputInstallerPath,
     [switch]$SkipBuild,
-    [string]$FallbackRuntimeRoot
+    [string]$FallbackRuntimeRoot,
+    [string]$BuildOutputRoot
 )
 & (Join-Path $PSScriptRoot '..\build_custom_portable.ps1') @PSBoundParameters
