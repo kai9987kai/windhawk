@@ -2,6 +2,8 @@
 # https://github.com/github-linguist/linguist/blob/master/docs/overrides.md#vendored-code
 /src/windhawk/*/libraries/** linguist-vendored
 /src/vscode-windhawk-ui/apps/vscode-windhawk-ui/src/app/app.css linguist-vendored
+# The native build receipt also travels between clean Windows checkouts.
+/scripts/check-native-source.mjs text eol=lf
 # These files use CRLF in the Git index. Keep whitespace checks on their contents.
 /README.md whitespace=cr-at-eol
 /CONTRIBUTING.md whitespace=cr-at-eol
