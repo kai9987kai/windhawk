@@ -117,14 +117,39 @@ const Notice = styled.div`
 
 const PAGE_SIZE = 10;
 type Kind = InventoryChange['kind'];
-type Filter = Kind | 'differences' | 'all';
+const fields = ['version', 'state', 'logging'] as const;
+type Field = (typeof fields)[number];
+type Filter = Kind | Field | 'differences' | 'all';
+
+function changedField(row: InventoryChange, field: Field) {
+  return row.kind === 'changed' && row.before?.[field] !== row.after?.[field];
+}
+
+function matches(row: InventoryChange, filter: Filter) {
+  switch (filter) {
+    case 'all':
+      return true;
+    case 'differences':
+      return row.kind !== 'unchanged';
+    case 'version':
+    case 'state':
+    case 'logging':
+      return changedField(row, filter);
+    default:
+      return row.kind === filter;
+  }
+}
 
 export default function InventoryComparison({
   baseline,
   current,
+  baselineName,
+  targetName,
 }: {
   baseline: Snapshot;
   current: Snapshot;
+  baselineName?: string;
+  targetName?: string;
 }) {
   const { t } = useTranslation(undefined, { keyPrefix: 'home.snapshots' });
   const [filter, setFilter] = useState<Filter>('differences');
@@ -132,21 +157,27 @@ export default function InventoryComparison({
   const [page, setPage] = useState(1);
   const rows = useMemo(
     () => compareSnapshots(baseline, current),
-    [baseline, current]
+    [baseline, current],
   );
-  const counts = { added: 0, removed: 0, changed: 0, unchanged: 0 };
-  for (const row of rows) counts[row.kind]++;
+  const { counts, fieldCounts } = useMemo(() => {
+    const counts = { added: 0, removed: 0, changed: 0, unchanged: 0 };
+    const fieldCounts = { version: 0, state: 0, logging: 0 };
+    for (const row of rows) {
+      counts[row.kind]++;
+      for (const field of fields) {
+        if (changedField(row, field)) fieldCounts[field]++;
+      }
+    }
+    return { counts, fieldCounts };
+  }, [rows]);
   const differenceCount = rows.length - counts.unchanged;
   const term = query.trim().toLowerCase();
   const visible = rows.filter(
-    ({ id, kind }) =>
-      (filter === 'all' ||
-        (filter === 'differences' ? kind !== 'unchanged' : kind === filter)) &&
-      id.toLowerCase().includes(term)
+    (row) => matches(row, filter) && row.id.toLowerCase().includes(term),
   );
   const activePage = Math.min(
     page,
-    Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
+    Math.max(1, Math.ceil(visible.length / PAGE_SIZE)),
   );
   const start = (activePage - 1) * PAGE_SIZE;
   const kinds = {
@@ -154,6 +185,11 @@ export default function InventoryComparison({
     removed: t('removed', 'Removed'),
     changed: t('changed', 'Changed'),
     unchanged: t('unchanged', 'Unchanged'),
+  };
+  const fieldLabels = {
+    version: t('versions', 'Versions'),
+    state: t('states', 'Status'),
+    logging: t('logging', 'Logging'),
   };
   const states = {
     enabled: t('enabled', 'Enabled'),
@@ -210,6 +246,23 @@ export default function InventoryComparison({
           </Count>
         ))}
       </Summary>
+      {(counts.changed > 0 || fields.some((field) => field === filter)) && (
+        <Toolbar role="group" aria-label={t('fields', 'Changed fields')}>
+          <span>{t('fields', 'Changed fields')}</span>
+          {fields.map((field) => (
+            <Button
+              key={field}
+              size="small"
+              aria-pressed={filter === field}
+              disabled={!fieldCounts[field] && filter !== field}
+              type={filter === field ? 'primary' : 'default'}
+              onClick={() => show(filter === field ? 'differences' : field)}
+            >
+              {fieldLabels[field]} ({fieldCounts[field]})
+            </Button>
+          ))}
+        </Toolbar>
+      )}
       <Toolbar>
         <Button
           aria-pressed={filter === 'differences'}
@@ -253,8 +306,12 @@ export default function InventoryComparison({
           <thead>
             <tr>
               <th scope="col">{t('id', 'Mod ID')}</th>
-              <th scope="col">{t('before', 'Snapshot')}</th>
-              <th scope="col">{t('after', 'Current')}</th>
+              <th scope="col">
+                <bdi>{baselineName ?? t('before', 'Snapshot')}</bdi>
+              </th>
+              <th scope="col">
+                <bdi>{targetName ?? t('after', 'Current')}</bdi>
+              </th>
             </tr>
           </thead>
           <tbody>

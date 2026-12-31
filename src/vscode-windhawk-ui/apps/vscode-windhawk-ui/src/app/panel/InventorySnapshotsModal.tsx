@@ -101,6 +101,9 @@ export default function InventorySnapshotsModal({
   const { t } = useTranslation(undefined, { keyPrefix: 'home.snapshots' });
   const [library, setLibrary] = useState(readLibrary);
   const [selected, setSelected] = useState(0);
+  // A negative index always means the live inventory. Indexes only outlive a
+  // render while the library is unchanged, and never go into local storage.
+  const [target, setTarget] = useState(-1);
   const [temporary, setTemporary] = useState<Snapshot | null>(null);
   const [action, setAction] = useState<Action | null>(null);
   const [input, setInput] = useState('');
@@ -108,6 +111,12 @@ export default function InventorySnapshotsModal({
   const current = useMemo(() => makeSnapshot(installedMods), [installedMods]);
   const saved = library.items[selected];
   const baseline = temporary || saved?.snapshot;
+  const comparison = library.items[target];
+  const targetOptions = library.items
+    .map(({ name }, index) => ({ value: index, label: name }))
+    .filter(({ value }) => temporary || value !== selected);
+  const liveLabel = t('live', 'Current inventory');
+  const targetLabel = t('target', 'Compare with');
   const full = library.items.length >= MAX_SAVED;
   const saveLabel = t('save', 'Save snapshot');
   const pasteLabel = t('paste', 'Compare JSON');
@@ -126,26 +135,27 @@ export default function InventorySnapshotsModal({
       setError(
         t(
           'stale',
-          'Saved snapshots changed in another window. Close and reopen this dialog to refresh.'
-        )
+          'Saved snapshots changed in another window. Close and reopen this dialog to refresh.',
+        ),
       );
     } else if (result === 'failed') {
       setError(
         t(
           'failed',
-          'Could not update local storage. Your saved snapshots have been left intact.'
-        )
+          'Could not update local storage. Your saved snapshots have been left intact.',
+        ),
       );
     } else if (result === 'invalid') {
       setError(
         t(
           'invalid',
-          'Check the snapshot name and inventory size. This inventory may exceed the snapshot limits.'
-        )
+          'Check the snapshot name and inventory size. This inventory may exceed the snapshot limits.',
+        ),
       );
     } else {
       setLibrary(result);
       setSelected(0);
+      setTarget(-1);
       setTemporary(null);
       begin(null);
     }
@@ -156,11 +166,14 @@ export default function InventorySnapshotsModal({
     if (!name) return;
     if (
       library.items.some(
-        (item) => item.name.toLowerCase() === name.toLowerCase()
+        (item) => item.name.toLowerCase() === name.toLowerCase(),
       )
     ) {
       setError(
-        t('duplicate', 'Choose a different name. This snapshot already exists.')
+        t(
+          'duplicate',
+          'Choose a different name. This snapshot already exists.',
+        ),
       );
       return;
     }
@@ -176,11 +189,12 @@ export default function InventorySnapshotsModal({
       setError(
         t(
           'badJson',
-          'Paste a complete Windhawk inventory v1 snapshot with up to 5,000 mods and 1,048,576 characters.'
-        )
+          'Paste a complete Windhawk inventory v1 snapshot with up to 5,000 mods and 1,048,576 characters.',
+        ),
       );
       return;
     }
+    setTarget(-1);
     setTemporary(snapshot);
     begin(null);
   }
@@ -191,8 +205,8 @@ export default function InventorySnapshotsModal({
       message.error(
         t(
           'exportLimit',
-          'This inventory is outside the supported snapshot limits.'
-        )
+          'This inventory is outside the supported snapshot limits.',
+        ),
       );
       return;
     }
@@ -201,7 +215,7 @@ export default function InventorySnapshotsModal({
       message.success(t('copied', 'Inventory copied as JSON.'));
     } catch {
       message.error(
-        t('copyError', 'Could not copy the inventory to the clipboard.')
+        t('copyError', 'Could not copy the inventory to the clipboard.'),
       );
     }
   }
@@ -235,7 +249,7 @@ export default function InventorySnapshotsModal({
             type="warning"
             message={t(
               'unavailable',
-              'Local storage is unavailable. You can still copy and compare JSON.'
+              'Local storage is unavailable. You can still copy and compare JSON.',
             )}
           />
         )}
@@ -293,7 +307,7 @@ export default function InventorySnapshotsModal({
                   aria-label={t('json', 'Snapshot JSON')}
                   placeholder={t(
                     'pasteHint',
-                    'Paste a Windhawk inventory snapshot'
+                    'Paste a Windhawk inventory snapshot',
                   )}
                   value={input}
                   onChange={(event) => {
@@ -302,8 +316,8 @@ export default function InventorySnapshotsModal({
                       setError(
                         t(
                           'tooLong',
-                          'This snapshot exceeds 1,048,576 characters.'
-                        )
+                          'This snapshot exceeds 1,048,576 characters.',
+                        ),
                       );
                       return;
                     }
@@ -325,7 +339,7 @@ export default function InventorySnapshotsModal({
               <strong>
                 {t(
                   'confirmReset',
-                  'Permanently clear all unreadable inventory snapshots from this device?'
+                  'Permanently clear all unreadable inventory snapshots from this device?',
                 )}
               </strong>
             )}
@@ -346,7 +360,7 @@ export default function InventorySnapshotsModal({
                   type="primary"
                   onClick={() =>
                     persist(
-                      library.items.filter((_, index) => index !== selected)
+                      library.items.filter((_, index) => index !== selected),
                     )
                   }
                 >
@@ -391,7 +405,12 @@ export default function InventorySnapshotsModal({
                       <strong>
                         {t('pasted', 'Pasted snapshot · Temporary')}
                       </strong>
-                      <Button onClick={() => setTemporary(null)}>
+                      <Button
+                        onClick={() => {
+                          setTemporary(null);
+                          setTarget(-1);
+                        }}
+                      >
                         {t('dismiss', 'End comparison')}
                       </Button>
                     </>
@@ -400,7 +419,10 @@ export default function InventorySnapshotsModal({
                       <SelectModal
                         value={selected}
                         aria-label={t('selected', 'Saved snapshot')}
-                        onChange={(index) => setSelected(Number(index))}
+                        onChange={(index) => {
+                          setSelected(Number(index));
+                          if (Number(index) === target) setTarget(-1);
+                        }}
                         options={library.items.map(({ name }, index) => ({
                           value: index,
                           label: name,
@@ -433,10 +455,53 @@ export default function InventorySnapshotsModal({
                     ' · ' +
                       t('full', 'Delete a snapshot to make room for another.')}
                 </Help>
+                {targetOptions.length > 0 && (
+                  <Row>
+                    <span>{targetLabel}</span>
+                    <SelectModal
+                      aria-label={targetLabel}
+                      value={target}
+                      onChange={(index) => setTarget(Number(index))}
+                      options={[
+                        { value: -1, label: liveLabel },
+                        ...targetOptions,
+                      ]}
+                    />
+                    {comparison && !temporary && (
+                      <Button
+                        onClick={() => {
+                          setSelected(target);
+                          setTarget(selected);
+                        }}
+                      >
+                        {t('swap', 'Swap snapshots')}
+                      </Button>
+                    )}
+                    {comparison && (
+                      <Button onClick={() => setTarget(-1)}>
+                        {t('returnLive', 'Use current inventory')}
+                      </Button>
+                    )}
+                  </Row>
+                )}
+                {comparison && (
+                  <Help role="status">
+                    <bdi>{comparison.name}</bdi> ·{' '}
+                    {t('date', {
+                      defaultValue: 'Captured {{when}} · {{total}} mods',
+                      when: new Date(
+                        comparison.snapshot.capturedAt,
+                      ).toLocaleString(),
+                      total: comparison.snapshot.mods.length,
+                    })}
+                  </Help>
+                )}
                 <InventoryComparison
-                  key={temporary ? 'pasted' : selected}
+                  key={`${temporary ? 'pasted' : selected}:${target}`}
                   baseline={baseline}
-                  current={current}
+                  current={comparison?.snapshot ?? current}
+                  baselineName={temporary ? undefined : saved?.name}
+                  targetName={comparison?.name}
                 />
               </>
             )}
