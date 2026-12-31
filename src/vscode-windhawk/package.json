@@ -729,7 +729,7 @@
 		"webpack-dev": "npm run electron-rebuild && webpack --mode development --watch",
 		"webpack-prod": "npm run electron-rebuild -- -a ia32 && webpack --mode production",
 		"compile": "npm run electron-rebuild -- -a ia32 && tsc -p ./ --sourceMap false",
-		"lint": "node ./scripts/run-eslint-legacy.cjs . --ext .ts,.tsx",
+		"lint": "eslint \"**/*.{ts,tsx}\"",
 		"watch": "npm run electron-rebuild && tsc -w -p ./",
 		"clean": "rimraf ./out/ ./dist/ ./prebuilds/"
 	},
@@ -744,6 +744,7 @@
 		"vscode-nls-i18n": "^0.2.4"
 	},
 	"devDependencies": {
+		"@eslint/js": "^9.39.5",
 		"@types/fs-ext": "^2.0.3",
 		"@types/js-yaml": "^4.0.9",
 		"@types/node": "^22.19.1",
