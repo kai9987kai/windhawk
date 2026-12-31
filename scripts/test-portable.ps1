@@ -1,0 +1,77 @@
+# End-to-end package check for a fresh Windows build checkout. No global install,
+# shortcuts or Windhawk sessions. The test editor uses the real locked Electron
+# binary and a minimal app manifest. This is not a VSCodium release.
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$builder = Join-Path $repo 'artifacts\installer-build\build_custom_portable.ps1'
+$compat = Join-Path $repo 'artifacts\installer-build\installer-build\build_custom_portable.ps1'
+$build = Join-Path $repo 'artifacts\portable-build'
+if (Test-Path -LiteralPath $build) { throw 'Use a fresh checkout for the integration test' }
+
+$extension = Join-Path $repo 'src\vscode-windhawk'
+$electron = Join-Path $extension 'node_modules\electron\dist'
+$pin = (Get-Content (Join-Path $extension 'package.json') -Raw | ConvertFrom-Json).devDependencies.electron
+$version = (Get-Item (Join-Path $electron 'electron.exe')).VersionInfo.ProductVersion
+if ($version -ne $pin) { throw "Installed Electron $version differs from the lock target $pin" }
+$temp = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('windhawk-ci-' + [guid]::NewGuid().ToString('N')))).FullName
+$base = Join-Path $temp 'test baseline'
+$path = Join-Path $base 'windhawk.ini'
+$app = Join-Path $base 'UI\resources\app'
+$manifest = Join-Path $app 'package.json'
+$engine = 'Engine\1.7.3'
+$installer = Join-Path $temp 'portable check.exe'
+$target = Join-Path $temp 'test install'
+$parameters = @{ BasePortableRoot=$base; FallbackRuntimeRoot=''; OutputInstallerPath=$installer }
+
+New-Item -ItemType Directory -Path $base | Out-Null
+Copy-Item -LiteralPath $electron -Destination (Join-Path $base 'UI') -Recurse
+New-Item -ItemType Directory -Path "$app\extensions\windhawk","$base\Compiler\bin","$base\$engine\32","$base\Data" -Force | Out-Null
+# Deliberate markers for the unavailable compiler and forbidden carry-over files.
+Set-Content "$base\Compiler\bin\clang++.exe" 'Compiler fixture, never executed'
+Set-Content "$base\windhawk.exe" 'old'
+Set-Content "$base\$engine\32\windhawk.dll" 'old'
+Set-Content "$base\$engine\32\unknown.dll" 'old'
+Set-Content "$base\Data\private.txt" 'private'
+Set-Content "$app\extensions\windhawk\old.txt" 'old'
+Set-Content $path "[Storage]`r`nPortable=1`r`nEnginePath=$engine" -Encoding ascii
+@{ name='windhawk-fixture'; version='1.0.0'; devDependencies=@{ electron=$version } } |
+    ConvertTo-Json | Set-Content $manifest -Encoding ascii
+
+& $builder @parameters
+if (!(Test-Path -LiteralPath $installer -PathType Leaf)) { throw 'Installer was not created' }
+$installerHash = (Get-FileHash $installer).Hash
+$staged = Join-Path $build 'staging'
+$zip = Join-Path $build 'windhawk-custom-portable.zip'
+if (!(Test-Path -LiteralPath $zip -PathType Leaf)) { throw 'Portable archive was not created' }
+
+# A bad input must fail before either output is changed, even on the legacy path.
+Set-Content $manifest '{"devDependencies":{"electron":"19.1.8"}}' -Encoding ascii
+$failed = $false
+try { & $compat @parameters -SkipBuild } catch {
+    if ($_.Exception.Message -notlike 'Runtime dependency check failed*') { throw }
+    $failed = $true
+}
+if (!$failed -or (Get-FileHash $installer).Hash -ne $installerHash) { throw 'Retired editor was accepted' }
+& "$PSScriptRoot\check-native-release.ps1" -Root $staged -EngineRelativePath $engine
+
+$proc = Start-Process -FilePath $installer -ArgumentList @('/silent','/noshortcuts',('/dir="' + $target + '"')) `
+    -WindowStyle Hidden -PassThru
+if (!$proc.WaitForExit(180000)) { $proc.Kill(); throw 'Portable installation timed out' }
+if ($proc.ExitCode) { throw "Portable installation failed with exit code $($proc.ExitCode)" }
+
+& "$PSScriptRoot\check-native-release.ps1" -Root $target -EngineRelativePath $engine
+$installed = Join-Path $target 'UI\resources\app\extensions\windhawk'
+foreach ($stale in "$installed\old.txt","$target\Data\private.txt","$target\$engine\32\unknown.dll") {
+    if (Test-Path -LiteralPath $stale) { throw "Unexpected baseline file $stale" }
+}
+if (!(Select-String -LiteralPath "$target\windhawk.ini" -SimpleMatch "EnginePath=$engine") -or
+    !(Select-String -LiteralPath "$target\$engine\engine.ini" -SimpleMatch 'AppDataPath=..\..\Data\Engine')) {
+    throw 'Portable storage paths do not match'
+}
+$builtIndex = Join-Path $repo 'src\vscode-windhawk-ui\dist\apps\vscode-windhawk-ui\index.html'
+if ((Get-FileHash $builtIndex).Hash -ne (Get-FileHash "$installed\webview\index.html").Hash) {
+    throw 'Installed webview does not match the production build'
+}
+& node "$PSScriptRoot\test-extension.cjs" "$target\UI\electron.exe" $installed
+if ($LASTEXITCODE) { throw 'Installed extension did not pass the Electron checks' }
+Write-Output 'Clean portable installer passed on the isolated Electron fixture. No release artifacts published.'

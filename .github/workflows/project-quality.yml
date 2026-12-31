@@ -22,6 +22,15 @@ jobs:
           node-version: 24
       - name: Verify sources, rebuild Windows targets and test portable storage
         run: ./scripts/test-native.ps1
+      - name: Install locked inputs for the portable integration test
+        run: |
+          npm ci --prefix src/vscode-windhawk --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --prefix src/vscode-windhawk-ui --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node src/vscode-windhawk/node_modules/electron/install.js
+      - name: Test the installed native files, webview and extension in isolation
+        run: ./scripts/test-portable.ps1
 
   extension-runtime:
     strategy:
@@ -47,6 +56,8 @@ jobs:
         run: npm run webpack-prod
       - name: Exercise the isolated bundle in Electron
         run: node ../../scripts/test-extension.cjs node_modules/electron/dist/electron.exe
+      - name: Test installer updates and rollback without shortcuts
+        run: ../../scripts/test-installer.ps1
 
   vscode-extension:
     runs-on: windows-latest

@@ -1,12 +1,17 @@
 param(
-    [string]$RepoRoot = "C:\Users\kai99\Desktop\New folder (12)\windhawk",
+    [string]$RepoRoot = (Join-Path $PSScriptRoot '..\..'),
     [string]$BasePortableRoot = "$env:LOCALAPPDATA\Programs\Windhawk-Custom-Portable",
-    [string]$FallbackRuntimeRoot = "C:\Program Files\Windhawk",
-    [string]$OutputInstallerPath = (Join-Path "C:\Users\kai99\Desktop\New folder (12)\windhawk" "artifacts\windhawk-custom-portable-installer.exe"),
+    [string]$FallbackRuntimeRoot = "$env:ProgramFiles\Windhawk",
+    [string]$OutputInstallerPath,
     [switch]$SkipBuild
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = 'Stop'
+$RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
+if (!$OutputInstallerPath) {
+    $OutputInstallerPath = Join-Path $RepoRoot 'artifacts\windhawk-custom-portable-installer.exe'
+}
+$OutputInstallerPath = [IO.Path]::GetFullPath($OutputInstallerPath)
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
@@ -23,21 +28,24 @@ function Invoke-Step {
     & $Action
 }
 
-function Invoke-RobocopyMirror {
+function Copy-PortableDirectory {
     param(
         [Parameter(Mandatory = $true)]
         [string]$Source,
 
         [Parameter(Mandatory = $true)]
-        [string]$Destination
+        [string]$Destination,
+        [string[]]$Exclude = @()
     )
 
-    if (-not (Test-Path $Source)) {
+    if (-not (Test-Path -LiteralPath $Source)) {
         throw "Missing source path: $Source"
     }
 
     New-Item -ItemType Directory -Path $Destination -Force | Out-Null
-    & robocopy $Source $Destination /MIR /COPY:DAT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+    $options = @('/E', '/XJ', '/COPY:DAT', '/R:2', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP')
+    if ($Exclude.Count) { $options += '/XD'; $options += $Exclude }
+    & robocopy $Source $Destination @options | Out-Null
     if ($LASTEXITCODE -ge 8) {
         throw "robocopy mirror failed for $Source -> $Destination with exit code $LASTEXITCODE"
     }
@@ -57,7 +65,7 @@ function Get-IniValue {
 
     $currentSection = $null
 
-    foreach ($line in Get-Content -Path $Path) {
+    foreach ($line in Get-Content -LiteralPath $Path) {
         $trimmedLine = $line.Trim()
 
         if (-not $trimmedLine -or
@@ -175,7 +183,7 @@ function Copy-OptionalFile {
         [string]$Destination
     )
 
-    if (-not (Test-Path $Source)) {
+    if (-not (Test-Path -LiteralPath $Source)) {
         return $false
     }
 
@@ -184,247 +192,162 @@ function Copy-OptionalFile {
         New-Item -ItemType Directory -Path $destinationDirectory -Force | Out-Null
     }
 
-    Copy-Item -Path $Source -Destination $Destination -Force
+    Copy-Item -LiteralPath $Source -Destination $Destination -Force
     return $true
 }
 
-function Ensure-StagedRuntimeDirectory {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$StagingRoot,
-
-        [Parameter(Mandatory = $true)]
-        [string]$DirectoryName,
-
-        [string]$FallbackRoot,
-
-        [string]$ValidationRelativePath
-    )
-
-    $stagedDirectory = Join-Path $StagingRoot $DirectoryName
-    $validationPath = if ($ValidationRelativePath) {
-        Join-Path $stagedDirectory $ValidationRelativePath
-    } else {
-        $stagedDirectory
-    }
-
-    if (Test-Path $validationPath) {
-        return
-    }
-
-    $fallbackDirectory = if ($FallbackRoot) {
-        Join-Path $FallbackRoot $DirectoryName
-    } else {
-        $null
-    }
-    $fallbackValidationPath = if ($fallbackDirectory -and $ValidationRelativePath) {
-        Join-Path $fallbackDirectory $ValidationRelativePath
-    } else {
-        $fallbackDirectory
-    }
-
-    if ($fallbackDirectory -and (Test-Path $fallbackValidationPath)) {
-        Write-Host ("   staging {0} from fallback runtime: {1}" -f $DirectoryName, $fallbackDirectory)
-        Invoke-RobocopyMirror -Source $fallbackDirectory -Destination $stagedDirectory
-        return
-    }
-
-    $fallbackDescription = if ($FallbackRoot) {
-        "'$FallbackRoot'"
-    } else {
-        'no fallback runtime'
-    }
-    throw "Missing required runtime directory '$DirectoryName'. Baseline '$BasePortableRoot' does not contain it, and $fallbackDescription does not provide a usable replacement."
-}
-
-$stagingRoot = Join-Path $RepoRoot "artifacts\portable-build\staging"
-$payloadZipPath = Join-Path $RepoRoot "artifacts\portable-build\windhawk-custom-portable.zip"
-$installerBuildRoot = Join-Path $RepoRoot "artifacts\portable-build"
-$extensionRepoRoot = Join-Path $RepoRoot "src\vscode-windhawk"
-$webviewRepoRoot = Join-Path $RepoRoot "src\vscode-windhawk-ui"
-$portableAppConfigPath = Join-Path $BasePortableRoot "windhawk.ini"
-$extensionTargetRoot = Join-Path $stagingRoot "UI\resources\app\extensions\windhawk"
-
-if (-not (Test-Path $BasePortableRoot)) {
-    throw "Portable baseline not found: $BasePortableRoot"
-}
-
-if (-not (Test-Path $portableAppConfigPath)) {
+$installerBuildRoot = Join-Path $RepoRoot 'artifacts\portable-build'
+$extensionRepoRoot = Join-Path $RepoRoot 'src\vscode-windhawk'
+$webviewRepoRoot = Join-Path $RepoRoot 'src\vscode-windhawk-ui'
+$portableAppConfigPath = Join-Path $BasePortableRoot 'windhawk.ini'
+$nativeRoot = Join-Path $RepoRoot 'src\windhawk\Release'
+$nativeCheck = Join-Path $RepoRoot 'scripts\check-native-release.ps1'
+if (!(Test-Path -LiteralPath $portableAppConfigPath -PathType Leaf)) {
     throw "Portable baseline config not found: $portableAppConfigPath"
 }
 
 $engineRelativePath = Get-IniValue -Path $portableAppConfigPath -Section 'Storage' -Key 'EnginePath'
-if (-not $engineRelativePath) {
-    throw "Portable baseline is missing Storage/EnginePath: $portableAppConfigPath"
+if ($engineRelativePath -notmatch '^Engine[\\/][a-z0-9][a-z0-9._-]*$' -or !$engineRelativePath) {
+    throw 'Expected a versioned Engine directory inside the portable root'
 }
+$engineRelativePath = $engineRelativePath.Replace('/', '\')
 
-# Refuse the retired runtime before changing the existing staging directory.
+# Validate inputs before touching output directories, even for a repack.
 $runtimeUI = Join-Path $BasePortableRoot 'UI'
-if (-not (Test-Path -LiteralPath $runtimeUI) -and $FallbackRuntimeRoot) {
+if (!(Test-Path -LiteralPath $runtimeUI) -and $FallbackRuntimeRoot) {
     $runtimeUI = Join-Path $FallbackRuntimeRoot 'UI'
 }
 & node (Join-Path $RepoRoot 'scripts\check-dependencies.mjs') --runtime $runtimeUI
 if ($LASTEXITCODE -ne 0) {
     throw 'Runtime dependency check failed. Staging was not changed.'
 }
+& $nativeCheck -Root $nativeRoot
 
-if (Test-Path $installerBuildRoot) {
-    Remove-Item -Path $installerBuildRoot -Recurse -Force
+$runtimeCompiler = Join-Path $BasePortableRoot 'Compiler'
+if (!(Test-Path -LiteralPath (Join-Path $runtimeCompiler 'bin\clang++.exe')) -and $FallbackRuntimeRoot) {
+    $runtimeCompiler = Join-Path $FallbackRuntimeRoot 'Compiler'
+}
+if (!(Test-Path -LiteralPath (Join-Path $runtimeCompiler 'bin\clang++.exe') -PathType Leaf)) {
+    throw 'Compiler is missing from the baseline and fallback runtime'
+}
+$runtimeEngine = Join-Path $BasePortableRoot $engineRelativePath
+if (!(Test-Path -LiteralPath $runtimeEngine) -and $FallbackRuntimeRoot) {
+    $runtimeEngine = Join-Path $FallbackRuntimeRoot $engineRelativePath
 }
 
-New-Item -ItemType Directory -Path $installerBuildRoot -Force | Out-Null
-
-if (-not $SkipBuild) {
-    Invoke-Step -Message "Build webview UI" -Action {
+if (!$SkipBuild) {
+    Invoke-Step -Message 'Build webview UI' -Action {
         Push-Location $webviewRepoRoot
+        $previousOptions = $env:NODE_OPTIONS
         try {
-            $previousNodeOptions = $env:NODE_OPTIONS
             $env:NODE_OPTIONS = '--max-old-space-size=4096'
-            try {
-                & npx nx build vscode-windhawk-ui
-                if ($LASTEXITCODE -ne 0) {
-                    throw "nx build failed with exit code $LASTEXITCODE"
-                }
-            } finally {
-                $env:NODE_OPTIONS = $previousNodeOptions
-            }
-
-            Invoke-RobocopyMirror `
-                -Source (Join-Path $webviewRepoRoot "dist\apps\vscode-windhawk-ui") `
-                -Destination (Join-Path $extensionRepoRoot "webview")
+            & .\node_modules\.bin\nx.cmd build vscode-windhawk-ui
+            if ($LASTEXITCODE) { throw 'Webview build failed' }
         } finally {
+            $env:NODE_OPTIONS = $previousOptions
             Pop-Location
         }
     }
-
-    Invoke-Step -Message "Bundle VS Code extension" -Action {
+    Invoke-Step -Message 'Build production extension and native file lock' -Action {
         Push-Location $extensionRepoRoot
         try {
-            & npx webpack --mode production
-            if ($LASTEXITCODE -ne 0) {
-                throw "webpack build failed with exit code $LASTEXITCODE"
-            }
-        } finally {
-            Pop-Location
-        }
+            & npm.cmd run webpack-prod
+            if ($LASTEXITCODE) { throw 'Extension build failed' }
+        } finally { Pop-Location }
     }
 }
 
-Invoke-Step -Message "Stage portable baseline" -Action {
-    Invoke-RobocopyMirror -Source $BasePortableRoot -Destination $stagingRoot
-
-    Ensure-StagedRuntimeDirectory `
-        -StagingRoot $stagingRoot `
-        -DirectoryName 'Compiler' `
-        -FallbackRoot $FallbackRuntimeRoot `
-        -ValidationRelativePath 'bin\clang++.exe'
-
-    Ensure-StagedRuntimeDirectory `
-        -StagingRoot $stagingRoot `
-        -DirectoryName 'Engine' `
-        -FallbackRoot $FallbackRuntimeRoot
-
-    Ensure-StagedRuntimeDirectory `
-        -StagingRoot $stagingRoot `
-        -DirectoryName 'UI' `
-        -FallbackRoot $FallbackRuntimeRoot
+$webview = Join-Path $webviewRepoRoot 'dist\apps\vscode-windhawk-ui'
+if ($SkipBuild -and !(Test-Path -LiteralPath (Join-Path $webview 'index.html'))) {
+    $webview = Join-Path $extensionRepoRoot 'webview'
+}
+foreach ($required in @((Join-Path $webview 'index.html'),
+        (Join-Path $extensionRepoRoot 'dist\extension.js'),
+        (Join-Path $extensionRepoRoot 'dist\fs-ext\build\Release\fs_ext.node'))) {
+    if (!(Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing production output: $required" }
 }
 
-Invoke-Step -Message "Overlay updated extension assets" -Action {
-    foreach ($directory in @('assets', 'dist', 'files', 'prebuilds', 'syntaxes', 'webview')) {
-        Invoke-RobocopyMirror `
-            -Source (Join-Path $extensionRepoRoot $directory) `
-            -Destination (Join-Path $extensionTargetRoot $directory)
-    }
+# Start empty. Never inherit a previous engine, root executable, extension,
+# user profile or installed mod from a portable installation.
+$run = Join-Path $installerBuildRoot ('build-' + [guid]::NewGuid().ToString('N'))
+$stagingRoot = Join-Path $run 'staging'
+$payloadZipPath = Join-Path $run 'windhawk-custom-portable.zip'
+$installer = Join-Path $run 'installer.exe'
+$extensionTargetRoot = Join-Path $stagingRoot 'UI\resources\app\extensions\windhawk'
+$engineTarget = Join-Path $stagingRoot $engineRelativePath
 
-    foreach ($file in @('package.json', 'package.nls.json', 'README.md')) {
-        $sourceFile = Join-Path $extensionRepoRoot $file
-        $destinationFile = Join-Path $extensionTargetRoot $file
-        Copy-OptionalFile -Source $sourceFile -Destination $destinationFile | Out-Null
+foreach ($dir in @((Join-Path $RepoRoot 'artifacts'), $installerBuildRoot)) {
+    if ((Test-Path -LiteralPath $dir) -and ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Linked build directory: $dir"
     }
 }
-
-Invoke-Step -Message "Overlay built native binaries when available" -Action {
-    $nativeCopies = @(
-        @{
-            Source = (Join-Path $RepoRoot 'src\windhawk\Release\windhawk.exe')
-            Destination = (Join-Path $stagingRoot 'windhawk.exe')
-        }
-        @{
-            Source = (Join-Path $RepoRoot 'src\windhawk\Release\32\windhawk.dll')
-            Destination = (Join-Path $stagingRoot (Join-Path $engineRelativePath '32\windhawk.dll'))
-        }
-        @{
-            Source = (Join-Path $RepoRoot 'src\windhawk\Release\32\windhawk.lib')
-            Destination = (Join-Path $stagingRoot (Join-Path $engineRelativePath '32\windhawk.lib'))
-        }
-        @{
-            Source = (Join-Path $RepoRoot 'src\windhawk\Release\64\windhawk.dll')
-            Destination = (Join-Path $stagingRoot (Join-Path $engineRelativePath '64\windhawk.dll'))
-        }
-        @{
-            Source = (Join-Path $RepoRoot 'src\windhawk\Release\64\windhawk.lib')
-            Destination = (Join-Path $stagingRoot (Join-Path $engineRelativePath '64\windhawk.lib'))
-        }
-        @{
-            Source = (Join-Path $RepoRoot 'src\windhawk\Release\arm64\windhawk.dll')
-            Destination = (Join-Path $stagingRoot (Join-Path $engineRelativePath 'arm64\windhawk.dll'))
-        }
-        @{
-            Source = (Join-Path $RepoRoot 'src\windhawk\Release\arm64\windhawk.lib')
-            Destination = (Join-Path $stagingRoot (Join-Path $engineRelativePath 'arm64\windhawk.lib'))
-        }
+New-Item -ItemType Directory -Path $stagingRoot -Force | Out-Null
+Invoke-Step -Message 'Stage editor and compiler' -Action {
+    Copy-PortableDirectory $runtimeUI (Join-Path $stagingRoot 'UI') -Exclude @(
+        (Join-Path $runtimeUI 'resources\app\extensions\windhawk'),
+        (Join-Path $runtimeUI 'data')
     )
+    Copy-PortableDirectory $runtimeCompiler (Join-Path $stagingRoot 'Compiler')
+    foreach ($file in 'windhawk-x64-helper.exe', 'command-line.txt') {
+        Copy-OptionalFile (Join-Path $BasePortableRoot $file) (Join-Path $stagingRoot $file) | Out-Null
+    }
+}
 
-    foreach ($nativeCopy in $nativeCopies) {
-        $copied = Copy-OptionalFile -Source $nativeCopy.Source -Destination $nativeCopy.Destination
-        if ($copied) {
-            Write-Host ("   copied {0}" -f $nativeCopy.Source)
+Invoke-Step -Message 'Stage application and tested engine' -Action {
+    Copy-Item -LiteralPath (Join-Path $nativeRoot 'windhawk.exe') -Destination $stagingRoot
+    foreach ($arch in '32','64','arm64') {
+        $target = Join-Path $engineTarget $arch
+        New-Item -ItemType Directory -Path $target -Force | Out-Null
+        foreach ($file in 'windhawk.dll','windhawk.lib') {
+            Copy-Item -LiteralPath (Join-Path $nativeRoot "$arch\$file") -Destination $target
+        }
+        foreach ($aux in 'msdia140_windhawk.dll','symsrv_windhawk.dll','symsrv.yes') {
+            Copy-OptionalFile (Join-Path $runtimeEngine "$arch\$aux") (Join-Path $target $aux) | Out-Null
         }
     }
+    Set-PortableAppConfig (Join-Path $stagingRoot 'windhawk.ini') $engineRelativePath
+    Set-PortableEngineConfig $stagingRoot $engineRelativePath
+    & $nativeCheck -Root $stagingRoot -EngineRelativePath $engineRelativePath
 }
 
-Invoke-Step -Message "Rewrite portable runtime config" -Action {
-    Set-PortableAppConfig -WindhawkIniPath (Join-Path $stagingRoot "windhawk.ini") -EngineRelativePath $engineRelativePath
-    Set-PortableEngineConfig -StagingRoot $stagingRoot -EngineRelativePath $engineRelativePath
-}
-
-Invoke-Step -Message "Create portable payload zip" -Action {
-    if (Test-Path $payloadZipPath) {
-        Remove-Item -Path $payloadZipPath -Force
+Invoke-Step -Message 'Stage extension and webview' -Action {
+    foreach ($dir in 'assets','dist','files','prebuilds','syntaxes') {
+        Copy-PortableDirectory (Join-Path $extensionRepoRoot $dir) (Join-Path $extensionTargetRoot $dir) -Exclude '__pycache__'
     }
-
-    [System.IO.Compression.ZipFile]::CreateFromDirectory(
-        $stagingRoot,
-        $payloadZipPath,
-        [System.IO.Compression.CompressionLevel]::Optimal,
-        $false
-    )
+    Copy-PortableDirectory $webview (Join-Path $extensionTargetRoot 'webview')
+    foreach ($file in 'package.json','package.nls.json','README.md') {
+        Copy-Item -LiteralPath (Join-Path $extensionRepoRoot $file) -Destination $extensionTargetRoot
+    }
+    Copy-Item -LiteralPath (Join-Path $RepoRoot 'LICENSE') -Destination (Join-Path $extensionTargetRoot 'LICENSE.txt')
+    & node (Join-Path $RepoRoot 'scripts\check-dependencies.mjs') --runtime (Join-Path $stagingRoot 'UI')
+    if ($LASTEXITCODE) { throw 'The staged editor failed the runtime check' }
 }
 
-Invoke-Step -Message "Compile installer stub" -Action {
-    $cscPath = Get-CSharpCompilerPath
-    $installerSourcePath = Join-Path $RepoRoot "artifacts\installer-build\InstallerStub.cs"
-    $outputDirectory = Split-Path -Parent $OutputInstallerPath
-
-    if ($outputDirectory) {
-        New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
-    }
-
-    & $cscPath `
-        /nologo `
-        /target:winexe `
-        /out:$OutputInstallerPath `
-        /resource:"$payloadZipPath,WindhawkPortablePayload.zip" `
-        /r:System.Windows.Forms.dll `
-        /r:System.IO.Compression.dll `
-        /r:System.IO.Compression.FileSystem.dll `
-        $installerSourcePath
-
-    if ($LASTEXITCODE -ne 0) {
-        throw "Installer stub compilation failed with exit code $LASTEXITCODE"
-    }
+Invoke-Step -Message 'Compile the portable installer' -Action {
+    [IO.Compression.ZipFile]::CreateFromDirectory($stagingRoot, $payloadZipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
+    $csc = Get-CSharpCompilerPath
+    & $csc /nologo /target:winexe "/out:$installer" "/resource:$payloadZipPath,WindhawkPortablePayload.zip" `
+        /r:System.Windows.Forms.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
+        (Join-Path $RepoRoot 'artifacts\installer-build\InstallerStub.cs')
+    if ($LASTEXITCODE) { throw "Installer compilation failed with exit code $LASTEXITCODE" }
 }
 
-Write-Host "Portable installer created:"
-Write-Host $OutputInstallerPath
+# Replace only this build's outputs. A failed preflight or compilation leaves
+# previous staging intact. Do not delete unrelated files under portable-build.
+$publishedStage = Join-Path $installerBuildRoot 'staging'
+if (Test-Path -LiteralPath $publishedStage) {
+    $previous = Get-Item -LiteralPath $publishedStage
+    if (!$previous.PSIsContainer -or ($previous.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        $previous.FullName -ne [IO.Path]::GetFullPath($publishedStage)) { throw 'Unexpected staging location' }
+    $backups = Join-Path $RepoRoot 'artifacts\backups'
+    New-Item -ItemType Directory -Force -Path $backups | Out-Null
+    if ((Get-Item -LiteralPath $backups).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked backup folder' }
+    [IO.Directory]::Move($previous.FullName, (Join-Path $backups ('staging-' + [guid]::NewGuid().ToString('N'))))
+}
+if ((Resolve-Path -LiteralPath $stagingRoot).Path -ne [IO.Path]::GetFullPath($stagingRoot)) { throw 'Unexpected staging source' }
+[IO.Directory]::Move($stagingRoot, $publishedStage)
+Move-Item -LiteralPath $payloadZipPath -Destination (Join-Path $installerBuildRoot 'windhawk-custom-portable.zip') -Force
+New-Item -ItemType Directory -Path (Split-Path -Parent $OutputInstallerPath) -Force | Out-Null
+Move-Item -LiteralPath $installer -Destination $OutputInstallerPath -Force
+[IO.Directory]::Delete($run, $false)
+Write-Output "Portable installer created at $OutputInstallerPath"

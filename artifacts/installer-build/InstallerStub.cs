@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -17,13 +18,14 @@ internal static class Program
     private static int Main(string[] args)
     {
         bool silent = args.Any(arg => string.Equals(arg, "/silent", StringComparison.OrdinalIgnoreCase));
-        string targetDir = GetTargetDir(args) ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Programs",
-            "Windhawk-Custom-Portable");
-
+        bool shortcuts = !args.Any(arg => string.Equals(arg, "/noshortcuts", StringComparison.OrdinalIgnoreCase));
         try
         {
+            string targetDir = GetTargetDir(args) ?? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs",
+                "Windhawk-Custom-Portable");
+            VerifyTarget(targetDir);
             if (!silent)
             {
                 var result = MessageBox.Show(
@@ -38,9 +40,11 @@ internal static class Program
                 }
             }
 
-            Directory.CreateDirectory(targetDir);
             InstallPayload(targetDir);
-            CreateShellShortcuts(targetDir);
+            if (shortcuts)
+            {
+                CreateShellShortcuts(targetDir);
+            }
 
             if (!silent)
             {
@@ -107,115 +111,150 @@ internal static class Program
         return null;
     }
 
+    private static readonly string[] ManagedEntries = {
+        "Engine", "UI", "Compiler", "windhawk.exe", "windhawk.ini",
+        "windhawk-x64-helper.exe", "command-line.txt"
+    };
+
+    private static void RejectLink(string path)
+    {
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+        {
+            throw new IOException("Linked installation path: " + path);
+        }
+    }
+
+    private static void VerifyTarget(string path)
+    {
+        var target = new DirectoryInfo(path);
+        if (target.Parent == null || File.Exists(path))
+        {
+            throw new IOException("Choose a dedicated portable installation folder.");
+        }
+        for (var dir = target; dir != null; dir = dir.Parent)
+        {
+            if (dir.Exists) RejectLink(dir.FullName);
+        }
+
+        if (!target.Exists) return;
+        var entries = target.GetFileSystemInfos();
+        if (entries.Length == 0) return;
+        foreach (var entry in entries)
+        {
+            if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException("Linked entry at the installation root: " + entry.Name);
+            }
+        }
+        string config = Path.Combine(path, "windhawk.ini");
+        if (!File.Exists(Path.Combine(path, "windhawk.exe")) ||
+            !File.Exists(config) ||
+            !File.ReadLines(config).Any(line => line.Trim().Equals("Portable=1", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new IOException("The selected folder is not a portable Windhawk installation.");
+        }
+    }
+
+    private static void MoveEntry(string source, string destination)
+    {
+        if (Directory.Exists(source)) Directory.Move(source, destination);
+        else File.Move(source, destination);
+    }
+
     private static void InstallPayload(string targetDir)
     {
-        string tempZipPath = Path.Combine(
-            Path.GetTempPath(),
-            "windhawk-custom-portable-" + Guid.NewGuid().ToString("N") + ".zip");
-        string tempExtractDir = Path.Combine(
-            Path.GetTempPath(),
-            "windhawk-custom-portable-extract-" + Guid.NewGuid().ToString("N"));
-
+        // Staging is on the destination volume so that rollover uses renames.
+        string parent = new DirectoryInfo(targetDir).Parent.FullName;
+        string temp = Path.Combine(parent, ".windhawk-install-" + Guid.NewGuid().ToString("N"));
+        string incoming = Path.Combine(temp, "new");
+        string backup = Path.Combine(temp, "old");
+        Directory.CreateDirectory(incoming);
+        Directory.CreateDirectory(backup);
+        bool keepBackup = false;
         try
         {
-            using (Stream payloadStream = Assembly.GetExecutingAssembly()
-                       .GetManifestResourceStream(PayloadResourceName))
+            using (Stream payload = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadResourceName))
             {
-                if (payloadStream == null)
+                if (payload == null) throw new InvalidDataException("Embedded payload not found.");
+                using (var archive = new ZipArchive(payload, ZipArchiveMode.Read))
                 {
-                    throw new InvalidOperationException("Embedded payload not found.");
-                }
-
-                using (FileStream fileStream = File.Create(tempZipPath))
-                {
-                    payloadStream.CopyTo(fileStream);
+                    foreach (var entry in archive.Entries)
+                    {
+                        string[] parts = entry.FullName.Replace('\\', '/').TrimEnd('/').Split('/');
+                        if (parts.Any(part => String.IsNullOrWhiteSpace(part) ||
+                            part.EndsWith(".") || part.EndsWith(" ") ||
+                            part.IndexOfAny(Path.GetInvalidFileNameChars()) != -1))
+                        {
+                            throw new InvalidDataException("Invalid archive path.");
+                        }
+                        if (!ManagedEntries.Contains(parts[0], StringComparer.OrdinalIgnoreCase) &&
+                            !parts[0].Equals("Data", StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new InvalidDataException("Unexpected portable payload entry: " + parts[0]);
+                        }
+                    }
+                    archive.ExtractToDirectory(incoming);
                 }
             }
+            if (!File.Exists(Path.Combine(incoming, "windhawk.exe")) ||
+                !File.Exists(Path.Combine(incoming, "windhawk.ini")) ||
+                !Directory.Exists(Path.Combine(incoming, "Engine")) ||
+                !Directory.Exists(Path.Combine(incoming, "UI")) ||
+                !Directory.Exists(Path.Combine(incoming, "Compiler")))
+            {
+                throw new InvalidDataException("Incomplete portable payload.");
+            }
 
-            Directory.CreateDirectory(tempExtractDir);
-            ZipFile.ExtractToDirectory(tempZipPath, tempExtractDir);
-            SynchronizeDirectory(tempExtractDir, targetDir);
+            VerifyTarget(targetDir);
+            Directory.CreateDirectory(targetDir);
+            var saved = new Stack<string>();
+            var installed = new Stack<string>();
+            try
+            {
+                foreach (string name in ManagedEntries)
+                {
+                    string dest = Path.Combine(targetDir, name);
+                    string source = Path.Combine(incoming, name);
+                    if (File.Exists(dest) || Directory.Exists(dest))
+                    {
+                        MoveEntry(dest, Path.Combine(backup, name));
+                        saved.Push(name);
+                    }
+                    if (File.Exists(source) || Directory.Exists(source))
+                    {
+                        MoveEntry(source, dest);
+                        installed.Push(name);
+                    }
+                }
+                // Never ship or mirror user profiles, settings or installed mods.
+                Directory.CreateDirectory(Path.Combine(targetDir, "Data", "Engine"));
+            }
+            catch
+            {
+                keepBackup = true;
+                foreach (string name in installed)
+                {
+                    MoveEntry(Path.Combine(targetDir, name), Path.Combine(incoming, name));
+                }
+                foreach (string name in saved)
+                {
+                    MoveEntry(Path.Combine(backup, name), Path.Combine(targetDir, name));
+                }
+                keepBackup = false;
+                throw;
+            }
         }
         finally
         {
-            if (File.Exists(tempZipPath))
+            if (!keepBackup)
             {
-                File.Delete(tempZipPath);
+                Directory.Delete(temp, true);
             }
-
-            if (Directory.Exists(tempExtractDir))
+            else
             {
-                Directory.Delete(tempExtractDir, true);
-            }
-        }
-    }
-
-    private static void SynchronizeDirectory(string sourceDir, string targetDir)
-    {
-        Directory.CreateDirectory(targetDir);
-
-        foreach (string sourceSubdirectory in Directory.GetDirectories(sourceDir))
-        {
-            string directoryName = Path.GetFileName(sourceSubdirectory);
-            if (string.IsNullOrEmpty(directoryName))
-            {
-                continue;
-            }
-
-            string targetSubdirectory = Path.Combine(targetDir, directoryName);
-            SynchronizeDirectory(sourceSubdirectory, targetSubdirectory);
-        }
-
-        foreach (string sourceFile in Directory.GetFiles(sourceDir))
-        {
-            string fileName = Path.GetFileName(sourceFile);
-            if (string.IsNullOrEmpty(fileName))
-            {
-                continue;
-            }
-
-            string targetFile = Path.Combine(targetDir, fileName);
-            if (File.Exists(targetFile))
-            {
-                File.SetAttributes(targetFile, FileAttributes.Normal);
-            }
-
-            File.Copy(sourceFile, targetFile, true);
-        }
-
-        var sourceEntries = Directory.GetFileSystemEntries(sourceDir)
-            .Select(Path.GetFileName)
-            .Where(name => !string.IsNullOrEmpty(name))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        foreach (string targetEntry in Directory.GetFileSystemEntries(targetDir))
-        {
-            string entryName = Path.GetFileName(targetEntry);
-            if (string.IsNullOrEmpty(entryName) || sourceEntries.Contains(entryName))
-            {
-                continue;
-            }
-
-            if (Directory.Exists(targetEntry))
-            {
-                DeleteDirectory(targetEntry);
-            }
-            else if (File.Exists(targetEntry))
-            {
-                File.SetAttributes(targetEntry, FileAttributes.Normal);
-                File.Delete(targetEntry);
+                Console.Error.WriteLine("Previous files retained at " + backup);
             }
         }
-    }
-
-    private static void DeleteDirectory(string path)
-    {
-        foreach (string filePath in Directory.GetFiles(path, "*", SearchOption.AllDirectories))
-        {
-            File.SetAttributes(filePath, FileAttributes.Normal);
-        }
-
-        Directory.Delete(path, true);
     }
 
     private static void CreateShellShortcuts(string targetDir)

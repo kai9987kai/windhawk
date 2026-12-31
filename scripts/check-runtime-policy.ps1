@@ -42,6 +42,26 @@ foreach ($file in $files) {
     if ($errors.Count) {
         throw "Cannot inspect $file. $($errors[0].Message)"
     }
-    Assert-RuntimeDependencyGuard $tree $file
+    if ($file -eq $files[0]) {
+        Assert-RuntimeDependencyGuard $tree $file
+        $nativeChecks = @($tree.EndBlock.Statements | Where-Object {
+            $_.Extent.Text -eq '& $nativeCheck -Root $nativeRoot'
+        })
+        $firstWrite = $tree.Find({
+            param($node)
+            $node -is [CommandAst] -and $node.GetCommandName() -eq 'New-Item'
+        }, $false)
+        if ($nativeChecks.Count -ne 1 -or !$firstWrite -or
+            $nativeChecks[0].Extent.EndOffset -ge $firstWrite.Extent.StartOffset) {
+            throw "Expected native verification before staging in $file"
+        }
+    } else {
+        # The compatibility entry point must only forward to the checked builder.
+        $body = $tree.EndBlock.Statements
+        if ($body.Count -ne 1 -or
+            $body[0].Extent.Text -ne '& (Join-Path $PSScriptRoot ''..\build_custom_portable.ps1'') @PSBoundParameters') {
+            throw "Expected $file to forward all parameters to the primary builder"
+        }
+    }
     Write-Output "Verified the dependency failure guard in $file (syntax only)"
 }

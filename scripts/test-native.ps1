@@ -13,6 +13,8 @@ Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-ar
 
 $solution = Join-Path $native 'windhawk.sln'
 $release = Join-Path $native 'Release'
+$receipt = Join-Path $release 'verified-native.json'
+if (Test-Path -LiteralPath $receipt) { Remove-Item -LiteralPath $receipt }
 $expected = Get-Content (Join-Path $native 'engine\_exports.def') |
     ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^\w+$' -and $_ -ne 'EXPORTS' }
 $targets = @(
@@ -57,3 +59,15 @@ try {
 } finally {
     Pop-Location
 }
+
+# Only write a receipt after all configurations and the isolated test pass.
+$hashes = [ordered]@{}
+foreach ($name in @('windhawk.exe', '32\windhawk.dll', '32\windhawk.lib',
+                    '64\windhawk.dll', '64\windhawk.lib', 'arm64\windhawk.dll', 'arm64\windhawk.lib')) {
+    $hashes[$name] = (Get-FileHash -LiteralPath (Join-Path $release $name) -Algorithm SHA256).Hash
+}
+[ordered]@{
+    sourcePolicy = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'check-native-source.mjs') -Algorithm SHA256).Hash
+    files = $hashes
+} | ConvertTo-Json | Set-Content -LiteralPath $receipt -Encoding ASCII
+Write-Output 'Recorded seven verified Release files.'
