@@ -8,6 +8,10 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
+// Enable Framework 4.6.2 long-path handling even when compiled with the
+// in-box csc.exe. VSCodium's nested files also need it during rollback.
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.6.2")]
+
 internal static class Program
 {
     private const string PayloadResourceName = "WindhawkPortablePayload.zip";
@@ -105,7 +109,13 @@ internal static class Program
                 throw new ArgumentException("The /dir argument must include a target path.");
             }
 
-            return Path.GetFullPath(Environment.ExpandEnvironmentVariables(configuredPath));
+            string path = Path.GetFullPath(Environment.ExpandEnvironmentVariables(configuredPath));
+            if (path.StartsWith(@"\\?\", StringComparison.Ordinal) ||
+                path.StartsWith(@"\\.\", StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Choose an ordinary drive or network folder.");
+            }
+            return path;
         }
 
         return null;
@@ -161,10 +171,21 @@ internal static class Program
         else File.Move(source, destination);
     }
 
+    // Framework long-path support alone still depends on the machine's
+    // Win32 policy. Use extended paths for the validated on-disk operations.
+    private static string ExtendedPath(string absolute)
+    {
+        if (absolute.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            return @"\\?\UNC\" + absolute.Substring(2);
+        }
+        return @"\\?\" + absolute;
+    }
+
     private static void InstallPayload(string targetDir)
     {
         // Staging is on the destination volume so that rollover uses renames.
-        string parent = new DirectoryInfo(targetDir).Parent.FullName;
+        string parent = ExtendedPath(new DirectoryInfo(targetDir).Parent.FullName);
         string temp = Path.Combine(parent, ".windhawk-install-" + Guid.NewGuid().ToString("N"));
         string incoming = Path.Combine(temp, "new");
         string backup = Path.Combine(temp, "old");
@@ -192,8 +213,21 @@ internal static class Program
                         {
                             throw new InvalidDataException("Unexpected portable payload entry: " + parts[0]);
                         }
+
+                        // Extended paths preserve separators verbatim. Join the
+                        // validated components using Windows separators only.
+                        string output = Path.Combine(incoming, Path.Combine(parts));
+                        if (entry.Name.Length == 0)
+                        {
+                            if (entry.Length != 0) throw new InvalidDataException("Invalid directory entry.");
+                            Directory.CreateDirectory(output);
+                        }
+                        else
+                        {
+                            Directory.CreateDirectory(Path.GetDirectoryName(output));
+                            entry.ExtractToFile(output, false);
+                        }
                     }
-                    archive.ExtractToDirectory(incoming);
                 }
             }
             if (!File.Exists(Path.Combine(incoming, "windhawk.exe")) ||
@@ -206,6 +240,7 @@ internal static class Program
             }
 
             VerifyTarget(targetDir);
+            targetDir = ExtendedPath(targetDir);
             Directory.CreateDirectory(targetDir);
             var saved = new Stack<string>();
             var installed = new Stack<string>();

@@ -117,12 +117,15 @@ function matchesElectron(versions, pin) {
   );
 }
 
-export function checkRuntime(app, clangd, pin) {
+export function checkRuntime(app, clangd, pin, verifiedWorkbenchVersion) {
   checkGroups(app);
   if (clangd != null) checkGroups(clangd);
   const problems = [];
   const electron = declarations(app, 'electron');
-  if (!matchesElectron(electron, pin)) {
+  // Official VSCodium omits Electron from package.json. Only accept that
+  // omission after checking the complete workbench against the pinned archives.
+  const versions = electron.length ? electron : [verifiedWorkbenchVersion];
+  if (!matchesElectron(versions, pin)) {
     const found = electron.map((value) => JSON.stringify(value)).join(', ');
     problems.push(
       `Expected Electron ${pin} matching the extension's locked target, found ${found || 'no version'}`,
@@ -176,7 +179,7 @@ function directory(parent, name, { optional = false } = {}) {
   return path;
 }
 
-function main(args) {
+async function main(args) {
   if (args.length === 2 && args[0] === '--runtime' && args[1].trim()) {
     const { pin } = checkProject(projects[0]);
     const resources = directory(resolve(args[1]), 'resources');
@@ -185,10 +188,23 @@ function main(args) {
     const extensions = directory(app, 'extensions', { optional: true });
     const clangd =
       extensions && directory(extensions, 'clangd', { optional: true });
+    let verifiedVersion;
+    if (
+      manifest.name === 'VSCodium' &&
+      !declarations(manifest, 'electron').length
+    ) {
+      const { verifyWorkbench } = await import('./check-portable-inputs.mjs');
+      verifiedVersion = verifyWorkbench(
+        resolve(args[1]),
+        manifest.version,
+        pin,
+      );
+    }
     checkRuntime(
       manifest,
       clangd ? readJson(join(clangd, 'package.json')) : null,
       pin,
+      verifiedVersion,
     );
     console.log(
       'Runtime manifest checks passed. Verify the binary and native module compatibility separately.',
@@ -219,7 +235,7 @@ if (
     realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
 ) {
   try {
-    main(process.argv.slice(2));
+    await main(process.argv.slice(2));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

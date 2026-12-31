@@ -39,6 +39,16 @@ jobs:
           node src/vscode-windhawk/node_modules/electron/install.js
       - name: Test the installed native files, webview and extension in isolation
         run: ./scripts/test-portable.ps1
+      - name: Install and exercise the complete VSCodium package on Windows x64
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 25
+        run: |
+          $base = Join-Path $env:RUNNER_TEMP 'full-editor'
+          $build = Join-Path $env:RUNNER_TEMP 'package'
+          $installer = Join-Path $env:RUNNER_TEMP 'Windhawk-test.exe'
+          ./scripts/prepare-vscodium.ps1 -Architecture x64 -Destination $base
+          ./artifacts/installer-build/build_custom_portable.ps1 -BasePortableRoot $base -FallbackRuntimeRoot '' -BuildOutputRoot $build -OutputInstallerPath $installer -SkipBuild
+          ./scripts/test-full-install.ps1 -Installer $installer -StagingRoot "$build\staging" -Architecture x64 -CheckUpgrade
       - name: Prepare tested native inputs for the requesting builder
         if: github.event_name == 'workflow_dispatch' && inputs.recipient != ''
         env:
@@ -127,8 +137,8 @@ jobs:
       - name: Audit all dependencies
         run: npm audit --ignore-scripts --include=dev --include=optional --audit-level=low
 
-      - name: Check portable INI locking and error paths
-        run: node --test ../../scripts/ini.test.cjs
+      - name: Check portable INI locking and editor layouts
+        run: node --test ../../scripts/ini.test.cjs ../../scripts/editor-layout.test.cjs
 
       - name: Typecheck
         run: npx tsc -p . --noEmit

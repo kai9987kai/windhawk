@@ -1,0 +1,9 @@
+{
+  "name": "windhawk-editor-test",
+  "publisher": "windhawk-tests",
+  "version": "0.0.0",
+  "private": true,
+  "main": "./extension.cjs",
+  "engines": { "vscode": "^1.75.0" },
+  "description": "Isolated workbench integration tests"
+}

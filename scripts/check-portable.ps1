@@ -24,6 +24,12 @@ if ($storage.Portable -ne '1' -or $storage.UIPath -ne 'UI' -or
 if ($LASTEXITCODE) { throw 'Unsupported portable editor metadata' }
 & node (Join-Path $PSScriptRoot 'check-editor.mjs') (Join-Path $Root 'UI') --packaged
 if ($LASTEXITCODE) { throw 'Incompatible portable editor or native extension module' }
+$app = Get-Content -LiteralPath "$Root\UI\resources\app\package.json" -Raw | ConvertFrom-Json
+if ($app.name -eq 'VSCodium' -and !$app.dependencies.electron -and
+    !$app.devDependencies.electron -and !$app.optionalDependencies.electron) {
+    & node (Join-Path $PSScriptRoot 'check-portable-inputs.mjs') $Root
+    if ($LASTEXITCODE) { throw 'Unexpected compiler or runtime support files' }
+}
 & (Join-Path $PSScriptRoot 'check-native-release.ps1') -Root $Root -EngineRelativePath $storage.EnginePath
 
 $extension = 'UI\resources\app\extensions\windhawk'

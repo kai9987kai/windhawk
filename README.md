@@ -47,9 +47,9 @@ Start with a fresh checkout of the reviewed source. [Contributor instructions](C
 
 On Windows x64, `./scripts/test-native.ps1` rebuilds the app and all three engine targets, checks their architectures and exports, tests local loading and records the hashes that the packager requires. `./scripts/test-installer.ps1` checks installation, upgrades, rollback and data preservation in a disposable directory.
 
-The [Windows integration test](.github/workflows/project-quality.yml) uses the locked Electron binary, an editor test manifest and an inert compiler file. It exercises the production extension, webview and installer in temporary folders. It does not test a full editor distribution or publish an installer.
+[Windows CI](.github/workflows/project-quality.yml) tests both a minimal editor fixture and, on main, a complete x64 VSCodium package. It installs the latter twice, compares the installed files with staging, runs the production extension in a disposable editor profile and tests C++ completion and Python authoring. It publishes no installer.
 
-[Portable release packaging](CONTRIBUTING.md#portable-release-packaging) requires a separately verified, compatible editor and compiler. The tools reject missing or mismatched editor metadata, changed native binaries and unexpected bundled starter files. See [dependency checks](docs/dependency-checks.md) for the limits of these checks.
+Follow [the full editor and installer checks](docs/vscodium-packaging.md) to prepare a new baseline from pinned upstream archives. The portable build uses the VSCodium workbench with the Electron version locked by the extension. This is a custom build. See [dependency checks](docs/dependency-checks.md) and the [historical release warning](SECURITY.md) before working with an existing installation.
 
 ## UI preview
 

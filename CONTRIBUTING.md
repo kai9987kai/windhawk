@@ -83,7 +83,7 @@ The test uses the checksum-verified Electron binary with a minimal editor manife
 
 ## Portable release packaging
 
-Use a trusted, independently verified portable baseline with a versioned `EnginePath` in `windhawk.ini`. Verify its editor executable, compiler, auxiliary libraries and optional helper before use. Confirm that the editor really uses the Electron version locked in the extension, and run the production extension with that editor on each supported architecture. See [dependency checks](docs/dependency-checks.md). Do not change runtime metadata to make an incompatible editor pass.
+Use a new, independently verified baseline with a versioned `EnginePath` in `windhawk.ini`. [Full editor and installer checks](docs/vscodium-packaging.md) cover archive preparation, the supported VSCodium and Electron combination, native bindings, installation and upgrades. Verify the compiler, editor, auxiliary libraries and optional helper before use. Run the production extension in each supported editor architecture. See [dependency checks](docs/dependency-checks.md). Keep original runtime metadata intact.
 
 After the build, audit and compatibility checks, supply the baseline explicitly. Setting an empty fallback keeps the build from copying missing components from a local installation.
 

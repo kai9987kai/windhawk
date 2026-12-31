@@ -68,6 +68,17 @@ export async function checkEditorBinary(file, pin, extension) {
     `Expected embedded Electron ${pin}, found ${[...versions].join(', ') || 'no version'} in ${file}`,
   );
   if (extension) {
+    // fs-ext uses the Electron module ABI. A file built against stock
+    // VSCodium can have the same CPU type and size as the correct binding.
+    const pins = JSON.parse(
+      readFileSync(new URL('./portable-inputs.json', import.meta.url), 'utf8'),
+    );
+    assert.equal(
+      pin,
+      pins.electronVersion,
+      'Review the native module ABI for Electron ' + pin,
+    );
+    const expectedAbi = String(pins.electronAbi);
     for (const relative of [
       'dist/fs-ext/build/Release/fs_ext.node',
       `prebuilds/win32-${arch}/node.napi.node`,
@@ -78,6 +89,19 @@ export async function checkEditorBinary(file, pin, extension) {
         arch,
         `Editor architecture mismatch at ${module}`,
       );
+      if (relative.endsWith('/fs_ext.node')) {
+        const registrations = Array.from(
+          readFileSync(module)
+            .toString('latin1')
+            .matchAll(/node_register_module_v(\d+)\0/g),
+          (entry) => entry[1],
+        );
+        assert.deepEqual(
+          [...new Set(registrations)],
+          [expectedAbi],
+          `File locking binding requires Electron ABI ${expectedAbi} at ${module}`,
+        );
+      }
     }
   }
   return arch;

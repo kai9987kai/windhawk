@@ -37,13 +37,13 @@ function New-TestInstaller([string]$label, [string]$extra = '') {
 
 function Invoke-TestInstaller([string]$exe, [string]$target, [int]$expected) {
     $process = Start-Process -FilePath $exe -ArgumentList @('/silent', '/noshortcuts', ('/dir="' + $target + '"')) `
-        -WindowStyle Hidden -PassThru
+        -WindowStyle Hidden -PassThru -RedirectStandardError "$temp\setup.log"
     if (!$process.WaitForExit(30000)) {
         $process.Kill()
         throw 'Installer did not exit within 30 seconds'
     }
     if ($process.ExitCode -ne $expected) {
-        throw "Installer returned $($process.ExitCode), expected $expected for $target"
+        throw "Installer returned $($process.ExitCode), expected $expected for $target. $(Get-Content -LiteralPath "$temp\setup.log" -Raw)"
     }
 }
 
@@ -52,11 +52,14 @@ function Assert-Marker([string]$file, [string]$expected) {
 }
 
 try {
-    $first = New-TestInstaller 'first'
+    # Exceed MAX_PATH in the installation, incoming payload and backup.
+    $deep = 'UI/' + ('nested-directory/' * 15) + 'polyfiller.dll'
+    $first = New-TestInstaller 'first' $deep
     $next = New-TestInstaller 'next'
     $target = Join-Path $temp 'portable test'
     Invoke-TestInstaller $first $target 0
     Assert-Marker "$target\windhawk.exe" 'first'
+    Assert-Marker "$target\$deep" 'first'
     [IO.File]::WriteAllText("$target\Data\Engine\user.ini", 'settings')
     [IO.File]::WriteAllText("$target\user-note.txt", 'notes')
     [IO.File]::WriteAllText("$target\UI\obsolete", 'old')
@@ -68,6 +71,7 @@ try {
     foreach ($dir in 'Engine','UI','Compiler') { Assert-Marker "$target\$dir\label" 'first' }
     Assert-Marker "$target\windhawk.exe" 'first'
     Assert-Marker "$target\UI\obsolete" 'old'
+    Assert-Marker "$target\$deep" 'first'
 
     Invoke-TestInstaller $next $target 0
     Invoke-TestInstaller $next $target 0
@@ -87,7 +91,7 @@ try {
     Invoke-TestInstaller $bad $target 2
     Assert-Marker "$target\UI\label" 'next'
     if (Get-ChildItem -LiteralPath $temp -Filter '.windhawk-install-*' -Force) { throw 'Temporary state was left behind' }
-    Write-Output 'Installer passed fresh install, locked-file rollback, update, reinstall, user data preservation, unrelated target and invalid archive checks.'
+    Write-Output 'Installer passed fresh install, long paths, locked-file rollback, update, reinstall, user data preservation, unrelated target and invalid archive checks.'
 } finally {
     $actual = (Resolve-Path -LiteralPath $temp).Path
     if ($actual -ne [IO.Path]::GetFullPath((Join-Path $parent $name)) -or

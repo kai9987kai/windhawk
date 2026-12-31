@@ -214,10 +214,20 @@ export default class EditorWorkspaceUtils {
 		if (minimal) {
 			thenableArray.push(vscode.commands.executeCommand('workbench.action.closeSidebar'));
 			thenableArray.push(vscode.commands.executeCommand('workbench.action.closePanel'));
-			thenableArray.push(vscodeConfig.update('workbench.activityBar.visible', false));
+			// Modern VS Code removed activityBar.visible. Probe registered settings
+			// so older Windhawk editors retain their boolean layout controls.
+			if (vscodeConfig.inspect('workbench.activityBar.location')?.defaultValue !== undefined) {
+				thenableArray.push(vscodeConfig.update('workbench.activityBar.location', 'hidden'));
+			} else if (vscodeConfig.inspect('workbench.activityBar.visible')?.defaultValue !== undefined) {
+				thenableArray.push(vscodeConfig.update('workbench.activityBar.visible', false));
+			}
 		}
 
-		thenableArray.push(vscodeConfig.update('workbench.editor.showTabs', !minimal));
+		const tabs = vscodeConfig.inspect('workbench.editor.showTabs')?.defaultValue;
+		if (typeof tabs === 'boolean' || typeof tabs === 'string') {
+			const value = typeof tabs === 'boolean' ? !minimal : (minimal ? 'single' : 'multiple');
+			thenableArray.push(vscodeConfig.update('workbench.editor.showTabs', value));
+		}
 		thenableArray.push(vscodeConfig.update('workbench.statusBar.visible', !minimal));
 
 		return Promise.all(thenableArray);

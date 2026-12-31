@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { checkEditorBinary, selectEditor } from './check-editor.mjs';
+import { compareInstallation, treeHash } from './check-portable-inputs.mjs';
 
 const pin = '45.8.3';
 
@@ -18,6 +19,36 @@ function fixture(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
+
+test('tree hashes include file names and ignore enumeration order', () => {
+  const entries = [['a/z', '123'], ['b', '456']];
+  const digest = treeHash(new Map(entries));
+  assert.equal(treeHash(new Map(entries.reverse())), digest);
+  entries[0][0] = 'B';
+  assert.notEqual(treeHash(new Map(entries)), digest);
+});
+
+test('installation matches staging outside user data, including deep files', (t) => {
+  const stage = fixture(t);
+  const installed = fixture(t);
+  const name = 'UI/resources/app/file';
+  for (const root of [stage, installed]) {
+    mkdirSync(dirname(join(root, name)), { recursive: true });
+    writeFileSync(join(root, name), 'editor');
+  }
+  mkdirSync(join(installed, 'Data'));
+  writeFileSync(join(installed, 'Data/settings.ini'), 'personal');
+  assert.equal(compareInstallation(stage, installed).files, 1);
+  const compare = () => compareInstallation(stage, installed);
+  const stale = join(installed, 'UI/stale');
+  writeFileSync(stale, 'old');
+  assert.throws(compare, /Unexpected installed file UI\/stale/);
+  rmSync(stale);
+  writeFileSync(join(installed, name), 'edited');
+  assert.throws(compare, /Missing or changed file/);
+  rmSync(join(installed, name));
+  assert.throws(compare, /Missing or changed file/);
+});
 
 // Header-only samples with no machine code. The real binaries are checked
 // during the two Windows extension builds and portable installation.
@@ -30,7 +61,13 @@ function header(file, machine, version) {
   buffer.writeUInt16LE(machine, 132);
   buffer.writeUInt16LE(isDll ? 0x2002 : 2, 150);
   mkdirSync(dirname(file), { recursive: true });
-  const token = Buffer.from(version ? `Electron/${version}\0` : '');
+  const token = Buffer.from(
+    isDll
+      ? `node_register_module_v${version || '150'}\0`
+      : version
+        ? `Electron/${version}\0`
+        : '',
+  );
   writeFileSync(file, Buffer.concat([buffer, token]));
   return file;
 }
@@ -81,6 +118,12 @@ for (const [arch, machine] of [
     await assert.rejects(checkEditorBinary(editor, pin, dir), /ENOENT/);
     header(registry, machine);
     assert.equal(await checkEditorBinary(editor, pin, dir), arch);
+    header(lock, machine, '148');
+    await assert.rejects(
+      checkEditorBinary(editor, pin, dir),
+      /requires Electron ABI 150/,
+    );
+    header(lock, machine);
     for (const file of [lock, registry]) {
       header(file, mismatch);
       await assert.rejects(

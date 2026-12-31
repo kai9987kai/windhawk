@@ -178,10 +178,16 @@ function runtimeFixture(t) {
   const entry = join(scripts, 'check-dependencies.mjs');
   mkdirSync(scripts);
   mkdirSync(extension, { recursive: true });
-  copyFileSync(
-    fileURLToPath(new URL('./check-dependencies.mjs', import.meta.url)),
-    entry,
-  );
+  for (const file of [
+    'check-dependencies.mjs',
+    'check-portable-inputs.mjs',
+    'portable-inputs.json',
+  ]) {
+    copyFileSync(
+      fileURLToPath(new URL(file, import.meta.url)),
+      join(scripts, file),
+    );
+  }
   const lock = {
     lockfileVersion: 3,
     packages: {
@@ -210,6 +216,33 @@ function runtimeFixture(t) {
   }
   return { root, app, clangd, scripts, lock, lockPath, check };
 }
+
+test('editor metadata alone cannot claim the pinned workbench', (t) => {
+  const { root, app, check } = runtimeFixture(t);
+  mkdirSync(app, { recursive: true });
+  writeFileSync(
+    join(app, 'package.json'),
+    JSON.stringify({
+      name: 'VSCodium',
+      version: '1.143.17232',
+    }),
+  );
+  writeFileSync(join(root, 'UI', 'VSCodium.exe'), 'Not the reviewed runtime');
+  const bad = check();
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /pinned Electron executable/);
+  writeFileSync(
+    join(app, 'package.json'),
+    JSON.stringify({
+      name: 'VSCodium',
+      version: '1.143.17232',
+      devDependencies: { electron: '43.7.7' },
+    }),
+  );
+  const old = check();
+  assert.equal(old.status, 1);
+  assert.match(old.stderr, /Expected Electron 45/);
+});
 
 test('CLI rejects a missing or old runtime without running its scripts', (t) => {
   const { app, clangd, check } = runtimeFixture(t);
