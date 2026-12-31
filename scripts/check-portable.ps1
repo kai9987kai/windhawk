@@ -22,6 +22,8 @@ if ($storage.Portable -ne '1' -or $storage.UIPath -ne 'UI' -or
 }
 & node (Join-Path $PSScriptRoot 'check-dependencies.mjs') --runtime (Join-Path $Root 'UI')
 if ($LASTEXITCODE) { throw 'Unsupported portable editor metadata' }
+& node (Join-Path $PSScriptRoot 'check-editor.mjs') (Join-Path $Root 'UI') --packaged
+if ($LASTEXITCODE) { throw 'Incompatible portable editor or native extension module' }
 & (Join-Path $PSScriptRoot 'check-native-release.ps1') -Root $Root -EngineRelativePath $storage.EnginePath
 
 $extension = 'UI\resources\app\extensions\windhawk'

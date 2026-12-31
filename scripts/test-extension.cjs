@@ -9,9 +9,18 @@ const { spawnSync } = require('node:child_process');
 const project = path.resolve(__dirname, '../src/vscode-windhawk');
 const manifest = require(path.join(project, 'package.json'));
 
-if (!process.versions.electron) {
+async function testBundle() {
   const [electron, bundle = project] = process.argv.slice(2);
   assert.ok(electron, 'Pass the path to the locked Electron executable');
+  const { checkEditorBinary } = await import('./check-editor.mjs');
+  const arch = await checkEditorBinary(
+    electron,
+    manifest.devDependencies.electron,
+    bundle,
+  );
+  console.log(
+    `Verified the ${arch} editor and both native module architectures.`,
+  );
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'windhawk extension '));
   try {
     const fixture = path.join(temp, 'windhawk');
@@ -54,6 +63,13 @@ if (!process.versions.electron) {
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
+}
+
+if (!process.versions.electron) {
+  testBundle().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
 } else {
   assert.equal(process.versions.electron, manifest.devDependencies.electron);
   const root = process.cwd();

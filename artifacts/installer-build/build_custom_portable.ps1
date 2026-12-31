@@ -226,6 +226,8 @@ if (!(Test-Path -LiteralPath $runtimeUI) -and $FallbackRuntimeRoot) {
 if ($LASTEXITCODE -ne 0) {
     throw 'Runtime dependency check failed. Staging was not changed.'
 }
+& node (Join-Path $RepoRoot 'scripts\check-editor.mjs') $runtimeUI
+if ($LASTEXITCODE) { throw 'Editor executable check failed. Staging was not changed.' }
 & $nativeCheck -Root $nativeRoot
 if ($BuildOutputRoot -and (Test-Path -LiteralPath $installerBuildRoot)) {
     throw 'Choose a new directory for -BuildOutputRoot'

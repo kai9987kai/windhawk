@@ -56,7 +56,7 @@ jobs:
         run: node node_modules/electron/install.js
       - name: Build the file lock binding and production extension
         run: npm run webpack-prod
-      - name: Exercise the isolated bundle in Electron
+      - name: Verify native module architectures and exercise the isolated bundle in Electron
         run: node ../../scripts/test-extension.cjs node_modules/electron/dist/electron.exe
       - name: Test installer updates and rollback without shortcuts
         run: ../../scripts/test-installer.ps1
@@ -82,7 +82,7 @@ jobs:
       - name: Check source lockfiles and runtime policy
         working-directory: .
         run: |
-          node --test scripts/check-dependencies.test.mjs
+          node --test scripts/check-dependencies.test.mjs scripts/check-editor.test.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/check-dependencies.mjs
 

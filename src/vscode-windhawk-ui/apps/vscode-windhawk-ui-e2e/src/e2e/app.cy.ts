@@ -31,8 +31,9 @@ describe('Installed mods in the sample webview', () => {
     cy.contains('button', /^Settings$/).click();
     cy.contains('.ant-collapse-header', 'Advanced settings').click();
     cy.contains('button', 'More advanced settings').click();
-    cy.get('[role="dialog"]').within(() => {
-      cy.contains('Process exclusion list').should('exist');
+    const processDialog = () =>
+      cy.contains('[role="dialog"]:visible', 'Process exclusion list');
+    processDialog().within(() => {
       cy.contains('Process inclusion list').should('exist');
       for (const text of [
         'Exclude critical system processes',
@@ -48,13 +49,12 @@ describe('Installed mods in the sample webview', () => {
       cy.contains('button', 'Save and restart Windhawk').should('exist');
       cy.contains('button', 'Cancel').click();
     });
-    cy.get('[role="dialog"]:visible').should('not.exist');
+    processDialog().should('not.exist');
     cy.contains('button', 'More advanced settings').click();
-    cy.get('[role="dialog"] textarea')
-      .first()
-      .invoke('val')
-      .should('not.contain', 'discard-me.exe');
-    cy.get('[role="dialog"]').contains('button', 'Cancel').click();
+    processDialog().within(() => {
+      cy.get('textarea').first().should('not.have.value', 'discard-me.exe');
+      cy.contains('button', 'Cancel').click();
+    });
   });
 
   it('preserves saved snapshots while comparing temporary JSON', () => {

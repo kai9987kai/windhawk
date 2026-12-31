@@ -33,6 +33,11 @@ function Test-PortablePackage {
 
     New-Item -ItemType Directory -Path $base | Out-Null
     Copy-Item -LiteralPath $electron -Destination (Join-Path $base 'UI') -Recurse
+    # Model the launcher's Code.exe fallback in this temporary fixture only.
+    Rename-Item -LiteralPath "$base\UI\electron.exe" -NewName 'Code.exe'
+    if ((Get-FileHash "$base\UI\Code.exe").Hash -ne (Get-FileHash "$electron\electron.exe").Hash) {
+        throw 'The test runtime differs from the locked Electron download'
+    }
     New-Item -ItemType Directory -Path "$app\extensions\windhawk","$base\Compiler\bin","$base\$engine\32","$base\Data" -Force | Out-Null
     # Deliberate markers for the unavailable compiler and forbidden carry-over files.
     Set-Content "$base\Compiler\bin\clang++.exe" 'Compiler fixture, never executed'
@@ -53,6 +58,16 @@ function Test-PortablePackage {
     if (!(Test-Path -LiteralPath $zip -PathType Leaf)) { throw 'Portable archive was not created' }
 
     $zipHash = (Get-FileHash $zip).Hash
+    # The native launcher prefers VSCodium.exe. A good fallback and valid
+    # metadata must not hide a broken primary executable during a repack.
+    Set-Content "$base\UI\VSCodium.exe" 'invalid primary editor'
+    $failed = $false
+    try { & $compat @parameters -SkipBuild } catch {
+        if ($_.Exception.Message -notlike 'Editor executable check failed*') { throw }
+        $failed = $true
+    }
+    if (!$failed) { throw 'Invalid primary editor was accepted' }
+
     # A bad input must fail before either output is changed, even on the legacy path.
     Set-Content $manifest '{"devDependencies":{"electron":"19.1.8"}}' -Encoding ascii
     $failed = $false
@@ -91,7 +106,10 @@ function Test-PortablePackage {
     if ((Get-FileHash $builtIndex).Hash -ne (Get-FileHash "$installed\webview\index.html").Hash) {
         throw 'Installed webview does not match the production build'
     }
-    & node "$PSScriptRoot\test-extension.cjs" "$target\UI\electron.exe" $installed
+    if ((Get-FileHash "$target\UI\Code.exe").Hash -ne (Get-FileHash "$electron\electron.exe").Hash) {
+        throw 'Installed editor differs from the locked Electron download'
+    }
+    & node "$PSScriptRoot\test-extension.cjs" "$target\UI\Code.exe" $installed
     if ($LASTEXITCODE) { throw 'Installed extension did not pass the Electron checks' }
     # Test direct staged-copy and staged-move entry points without creating shortcuts.
     $helpers = Join-Path $repo 'artifacts\installer-build'

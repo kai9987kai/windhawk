@@ -2,6 +2,10 @@
 
 Older revisions of this fork contained unsafe native and sample code, including credential theft, rootkit and security evasion components. Treat historical installers, build outputs and portable folders as untrusted. Do not copy them into a fresh build or use them to verify this revision. Updating a Git checkout does not remediate a computer that has run an older binary. Use your organization's incident response process if one was run.
 
+## Affected historical releases
+
+Treat all five earlier portable installers as untrusted. The tags `v1.7.3-kai.1`, `v1.7.3-kai.2`, `v1.7.3-kai.3` and `v1.7.3-kai.5` each include seven of the removed native modules. The `v2.0.26-master` source includes all 31 removed modules and three unsafe examples. The SHA-256 digest of its installer matches the retired installer from the old portable build. This comparison identifies the historical files and source revisions. It does not establish what ran on any user's system.
+
 ## Reviewed source baseline
 
 The reference is [Windhawk v1.7.3 from ramensoftware](https://github.com/ramensoftware/windhawk/tree/c165997c54e71dad897460232d595db7cf2c06ab). Its native tree is `fd0748a8e717a54a7451086f7fcfa6762e0d0b84`. The original fork base `b59b38cd7` has the same tree. The cleanup restores the original process and mod loading code. It removes the extra mechanisms, their settings, bundled examples and generated native binaries.

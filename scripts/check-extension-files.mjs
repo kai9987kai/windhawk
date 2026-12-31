@@ -20,7 +20,9 @@ const files = join(resolve(process.argv[2]), 'files');
 assert.ok(lstatSync(files).isDirectory(), 'Expected a real files directory');
 const actual = [];
 function inventory(relative) {
-  for (const entry of readdirSync(join(files, relative), { withFileTypes: true })) {
+  for (const entry of readdirSync(join(files, relative), {
+    withFileTypes: true,
+  })) {
     const name = relative + entry.name;
     if (entry.isDirectory()) inventory(name + '/');
     else {
@@ -30,7 +32,11 @@ function inventory(relative) {
   }
 }
 inventory('');
-assert.deepEqual(actual.sort(), expected, 'Unexpected or missing extension files');
+assert.deepEqual(
+  actual.sort(),
+  expected,
+  'Unexpected or missing extension files',
+);
 for (const name of expected) {
   const original = join(cwd, source, name);
   assert.ok(lstatSync(original).isFile(), 'Invalid source file ' + name);

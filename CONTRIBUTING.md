@@ -11,7 +11,7 @@
 Use Node.js 24.15 or later in the 24.x line and npm 11. Run the following offline checks from the repository root. They use the Git index, so stage intended changes before checking which generated files are tracked.
 
 ```powershell
-node --test scripts/check-dependencies.test.mjs
+node --test scripts/check-dependencies.test.mjs scripts/check-editor.test.mjs
 node scripts/check-dependencies.mjs
 node scripts/check-native-source.mjs
 ./scripts/check-runtime-policy.ps1
@@ -91,7 +91,7 @@ After the build, audit and compatibility checks, supply the baseline explicitly.
 ./artifacts/installer-build/build_custom_portable.ps1 -BasePortableRoot $trustedBaseline -FallbackRuntimeRoot ''
 ```
 
-The builder verifies the native receipt, rebuilds the webview and extension, creates fresh staging and verifies the packaged files. By default it writes `artifacts/windhawk-custom-portable-installer.exe`, `artifacts/portable-build/windhawk-custom-portable.zip` and `artifacts/portable-build/staging`. To separate another build, pass a new directory with `-BuildOutputRoot` and a separate `-OutputInstallerPath`. `-SkipBuild` reuses existing webview and extension outputs and still requires the runtime, native and package checks. Use it only for outputs you have already verified.
+The builder checks the selected editor executable and native receipt, rebuilds the webview and extension, creates fresh staging and verifies the packaged files. By default it writes `artifacts/windhawk-custom-portable-installer.exe`, `artifacts/portable-build/windhawk-custom-portable.zip` and `artifacts/portable-build/staging`. To separate another build, pass a new directory with `-BuildOutputRoot` and a separate `-OutputInstallerPath`. `-SkipBuild` reuses existing webview and extension outputs and still requires the runtime, native and package checks. Use it only for outputs you have already verified.
 
 `./scripts/check-portable.ps1 -Root $staging` checks a staged package against the current checkout and native receipt. Both installation helpers support `-ValidateOnly` for read-only preflight. Keep the two copies of `InstallerStub.cs` identical. Keep all generated files out of Git.
 

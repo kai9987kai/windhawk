@@ -44,6 +44,16 @@ foreach ($file in $files) {
     }
     if ($file -eq $files[0]) {
         Assert-RuntimeDependencyGuard $tree $file
+        $statements = $tree.EndBlock.Statements
+        $editorChecks = @($statements | Where-Object {
+            $_.Extent.Text -eq '& node (Join-Path $RepoRoot ''scripts\check-editor.mjs'') $runtimeUI'
+        })
+        if ($editorChecks.Count -ne 1) { throw 'Expected the editor binary check before staging' }
+        $stop = $statements[$statements.IndexOf($editorChecks[0]) + 1]
+        if ($stop -isnot [IfStatementAst] -or $stop.Clauses[0].Item1.Extent.Text -ne '$LASTEXITCODE' -or
+            $stop.Clauses[0].Item2.Statements[0] -isnot [ThrowStatementAst]) {
+            throw 'A failed editor binary check must stop the build'
+        }
         $nativeChecks = @($tree.EndBlock.Statements | Where-Object {
             $_.Extent.Text -eq '& $nativeCheck -Root $nativeRoot'
         })
@@ -52,6 +62,7 @@ foreach ($file in $files) {
             $node -is [CommandAst] -and $node.GetCommandName() -eq 'New-Item'
         }, $false)
         if ($nativeChecks.Count -ne 1 -or !$firstWrite -or
+            $stop.Extent.EndOffset -ge $firstWrite.Extent.StartOffset -or
             $nativeChecks[0].Extent.EndOffset -ge $firstWrite.Extent.StartOffset) {
             throw "Expected native verification before staging in $file"
         }
