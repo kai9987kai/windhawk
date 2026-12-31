@@ -212,6 +212,13 @@ export default class EditorWorkspaceUtils {
 		const thenableArray: Thenable<void>[] = [];
 
 		if (minimal) {
+			// Newer workbenches open a secondary side bar on first launch.
+			// Close it only for the minimal layout. Users can reopen it normally.
+			const auxiliary = 'workbench.action.closeAuxiliaryBar';
+			const commands = await vscode.commands.getCommands(true);
+			if (commands.includes(auxiliary)) {
+				thenableArray.push(vscode.commands.executeCommand(auxiliary));
+			}
 			thenableArray.push(vscode.commands.executeCommand('workbench.action.closeSidebar'));
 			thenableArray.push(vscode.commands.executeCommand('workbench.action.closePanel'));
 			// Modern VS Code removed activityBar.visible. Probe registered settings

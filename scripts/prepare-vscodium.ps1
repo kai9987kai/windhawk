@@ -56,11 +56,13 @@ if ($new.FullName -ne $Destination -or ($new.Attributes -band [IO.FileAttributes
     throw 'Unexpected baseline directory'
 }
 $ui = Join-Path $Destination 'UI'
-# Keep the original workbench, policies, CLI, built-ins, native modules,
+# Keep the original editor manifests, policies, CLI, built-ins, native modules,
 # legal notices and manifests. Never mix two versions of the Chromium files.
 Expand-BuildArchive $editor $ui @('bin\*','policies\*','resources\*','VSCodium.VisualElementsManifest.xml')
 Expand-BuildArchive $electron $ui @('-x!resources\default_app.asar')
 Rename-Item -LiteralPath "$ui\electron.exe" -NewName 'VSCodium.exe'
+& node "$PSScriptRoot\prepare-editor-workers.mjs" $ui
+if ($LASTEXITCODE) { throw 'Workbench worker compatibility check failed' }
 $extensions = Join-Path $ui 'resources\app\extensions'
 Expand-BuildArchive $clangd $extensions @('extension\*')
 Rename-Item -LiteralPath "$extensions\extension" -NewName 'clangd'

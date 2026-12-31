@@ -42,6 +42,7 @@ New-Item -ItemType Directory -Path "$profile\user-data\User","$profile\extension
     'clangd.checkUpdates'=$false
     'clangd.arguments'=@('-header-insertion=never')
     'editor.wordBasedSuggestions'='off'
+    '[plaintext]'=@{ 'editor.wordBasedSuggestions'='currentDocument' }
 } | ConvertTo-Json | Set-Content -LiteralPath "$profile\user-data\User\settings.json" -Encoding utf8
 $report = Join-Path $work 'results.json'
 $variables = @{
@@ -77,6 +78,14 @@ $result | ConvertTo-Json -Depth 4
 if ($process.ExitCode -or !$result.success) { throw "Workbench test failed. See $work" }
 $rendererLogs = Get-ChildItem -LiteralPath "$profile\user-data\logs" -Recurse -File -Filter 'renderer.log'
 if (!$rendererLogs) { throw "Missing renderer logs. See $work" }
-$errors = $rendererLogs | Select-String 'Unable to write to Workspace Settings|Failed to load extension|Error loading webview|Failed to load webview'
-if ($errors) { throw "Unexpected workbench error. See $work" }
+$mainLogs = Get-ChildItem -LiteralPath "$profile\user-data\logs" -Recurse -File -Filter 'main.log'
+if (!$mainLogs) { throw "Missing main process logs. See $work" }
+$errors = @($rendererLogs) + @($mainLogs) | Select-String -Pattern @(
+    'Unable to write to Workspace Settings', 'Failed to load extension', 'Error loading webview',
+    'Failed to load webview', 'Blocked vscode-file request', 'Failed to fetch dynamically imported module'
+)
+if ($errors) {
+    $errors | Select-Object -First 5 | ForEach-Object { Write-Output $_.Line }
+    throw "Unexpected workbench error. See $work"
+}
 Write-Output "Full editor passed on $Architecture."

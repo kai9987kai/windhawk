@@ -1,6 +1,8 @@
 {
   "vscodiumVersion": "1.143.17232",
   "vscodeApiVersion": "1.143.1",
+  "stockMainSha256": "9ac99204945c5b3fff2baf2260230a66329c4c3faeb4634f3b1b23b639a476fa",
+  "mainSha256": "4e5b44bd49ed777995cd364c779d05675f8d9b23396c10a321c089603428a360",
   "stockElectron": "43.7.7",
   "stockAbi": 148,
   "electronVersion": "45.8.3",
@@ -16,7 +18,7 @@
       "electronSha256": "ecd177071a451c969516cc945187ea1c9dcd5c95804c852081e8d36a994c7600",
       "exeSha256": "46d2eafac2b29fd423d87a4c63f017a90fd1b2e45cca274fd6d8c85af6247ec5",
       "editorFiles": 3006,
-      "editorTreeSha256": "36ddd643e936d7b328c52a86bb869b6fb1842ecf8673eb5e56d12659e7991c16"
+      "editorTreeSha256": "88734fdb799a5ca1a42a3c7cb5034c0717c04fd34ca693955cb3ade7c29f2675"
     },
     "arm64": {
       "vscodiumSha256": "fa90eb32767212403885e01aa1b8b872ed786fa000e6ef96570f95ffbc8bb3eb",
@@ -24,7 +26,7 @@
       "electronSha256": "e247a247a9fb8751a72dedffa3fee00017a5b734f0a33afd83c76916e087753f",
       "exeSha256": "2019ea6175effb6d1e7ef73f944ba097acab8b64675822bf0f74224d4e6d0125",
       "editorFiles": 2517,
-      "editorTreeSha256": "5976f0f2314e4abd0c08c63d721580ddd0d0400b01ad3d0f050ae9c9b13846a4"
+      "editorTreeSha256": "5096737f724f5ac712e2549b67ee47d4c82537f4f181c4b6d2543f652755482e"
     }
   },
   "supportFiles": 11,

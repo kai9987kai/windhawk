@@ -1,5 +1,5 @@
-// The checksums are computed over exact, unmodified files from the archives
-// listed in portable-inputs.json. All paths use "/" and are case-sensitive.
+// Hash the pinned archives' files after the reviewed VS Code worker change.
+// All paths use "/" and are case-sensitive.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
@@ -151,7 +151,9 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.length === 3 && args[0] === '--compare') {
     const result = compareInstallation(resolve(args[1]), resolve(args[2]));
-    console.log(`Matched ${result.files} installed files, SHA-256 ${result.sha256}.`);
+    console.log(
+      `Matched ${result.files} installed files, SHA-256 ${result.sha256}.`,
+    );
   } else {
     assert.ok(args.length === 1 && args[0], 'Pass the prepared portable root');
     verifyToolchain(resolve(args[0]));

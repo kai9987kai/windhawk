@@ -18,7 +18,7 @@ const code = ts.transpileModule(fs.readFileSync(source, 'utf8'), {
   },
 }).outputText;
 
-function workspace(defaults) {
+function workspace(defaults, commands = []) {
   const updates = {};
   const operations = [];
   const configuration = {
@@ -36,7 +36,10 @@ function workspace(defaults) {
       workspaceFolders: [{ uri: { fsPath: 'test' } }],
       getConfiguration: () => configuration,
     },
-    commands: { executeCommand: async (name) => operations.push(name) },
+    commands: {
+      getCommands: async () => commands,
+      executeCommand: async (name) => operations.push(name),
+    },
   };
   const api = {};
   vm.runInNewContext(code, {
@@ -58,20 +61,27 @@ for (const modern of [false, true]) {
       : 'workbench.activityBar.visible';
     const tabs = 'workbench.editor.showTabs';
     const status = 'workbench.statusBar.visible';
-    const { editor, updates, operations } = workspace({
-      [activity]: modern ? 'default' : true,
-      [tabs]: modern ? 'multiple' : true,
-      [status]: true,
-    });
+    const auxiliary = modern ? ['workbench.action.closeAuxiliaryBar'] : [];
+    const { editor, updates, operations } = workspace(
+      {
+        [activity]: modern ? 'default' : true,
+        [tabs]: modern ? 'multiple' : true,
+        [status]: true,
+      },
+      auxiliary,
+    );
     await editor.toggleMinimalLayout(true);
     assert.equal(updates[activity], modern ? 'hidden' : false);
     assert.equal(updates[tabs], modern ? 'single' : false);
     assert.equal(updates[status], false);
     assert.deepEqual(operations, [
+      ...auxiliary,
       'workbench.action.closeSidebar',
       'workbench.action.closePanel',
     ]);
+    operations.length = 0;
     await editor.toggleMinimalLayout(false);
+    assert.deepEqual(operations, []);
     assert.equal(updates[tabs], modern ? 'multiple' : true);
     assert.equal(updates[status], true);
   });

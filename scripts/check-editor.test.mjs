@@ -11,6 +11,10 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { checkEditorBinary, selectEditor } from './check-editor.mjs';
 import { compareInstallation, treeHash } from './check-portable-inputs.mjs';
+import {
+  adaptWorkbench,
+  isWorkbenchWorker,
+} from './prepare-editor-workers.mjs';
 
 const pin = '45.8.3';
 
@@ -20,8 +24,34 @@ function fixture(t) {
   return dir;
 }
 
+test('worker compatibility requires an exact workbench initiator and no frame or contents', () => {
+  const worker = { initiatorOrigin: 'vscode-file://vscode-app' };
+  assert.equal(isWorkbenchWorker(worker), true);
+  assert.equal(isWorkbenchWorker({ ...worker, frame: null }), true);
+  for (const request of [
+    {},
+    { ...worker, frame: {} },
+    { ...worker, webContentsId: 0 },
+    { ...worker, webContentsId: 5 },
+    { initiatorOrigin: 'null' },
+    { initiatorOrigin: 'vscode-webview://vscode-app' },
+    { initiatorOrigin: 'vscode-file://vscode-app.example.org' },
+    { initiatorOrigin: 'vscode-file://vscode-app/' },
+    { url: worker.initiatorOrigin, referrer: worker.initiatorOrigin },
+  ]) {
+    assert.equal(isWorkbenchWorker(request), false);
+  }
+  assert.throws(
+    () => adaptWorkbench(Buffer.from('unknown')),
+    /Unexpected workbench/,
+  );
+});
+
 test('tree hashes include file names and ignore enumeration order', () => {
-  const entries = [['a/z', '123'], ['b', '456']];
+  const entries = [
+    ['a/z', '123'],
+    ['b', '456'],
+  ];
   const digest = treeHash(new Map(entries));
   assert.equal(treeHash(new Map(entries.reverse())), digest);
   entries[0][0] = 'B';

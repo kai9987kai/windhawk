@@ -175,6 +175,26 @@ exports.run = async () => {
     assert.equal(python.languageId, 'python');
     assert.ok(python.getText().includes('python-automation'));
     pass('Python starter opens in the editor');
+
+    // Use the editor worker itself, independent of the clangd language server.
+    const words = path.join(root, 'completion.txt');
+    fs.writeFileSync(words, 'WindhawkWorkerSentinel\nWindhawkWor');
+    const text = await vscode.workspace.openTextDocument(words);
+    assert.equal(text.languageId, 'plaintext');
+    await vscode.window.showTextDocument(text);
+    await eventually('editor word completion', async () => {
+      const list = await vscode.commands.executeCommand(
+        'vscode.executeCompletionItemProvider',
+        text.uri,
+        text.lineAt(1).range.end,
+      );
+      return list?.items.some(
+        (item) =>
+          (typeof item.label === 'string' ? item.label : item.label.label) ===
+          'WindhawkWorkerSentinel',
+      );
+    });
+    pass('Editor worker word completion');
     await vscode.commands.executeCommand('windhawk.start', {
       title: 'Windhawk',
     });
