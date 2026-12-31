@@ -23,6 +23,31 @@ jobs:
       - name: Verify sources, rebuild Windows targets and test portable storage
         run: ./scripts/test-native.ps1
 
+  extension-runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: src/vscode-windhawk
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Fetch the checksum-verified Electron runtime
+        run: node node_modules/electron/install.js
+      - name: Build the file lock binding and production extension
+        run: npm run webpack-prod
+      - name: Exercise the isolated bundle in Electron
+        run: node ../../scripts/test-extension.cjs node_modules/electron/dist/electron.exe
+
   vscode-extension:
     runs-on: windows-latest
     defaults:
@@ -53,6 +78,9 @@ jobs:
 
       - name: Audit all dependencies
         run: npm audit --ignore-scripts --include=dev --include=optional --audit-level=low
+
+      - name: Check portable INI locking and error paths
+        run: node --test ../../scripts/ini.test.cjs
 
       - name: Typecheck
         run: npx tsc -p . --noEmit

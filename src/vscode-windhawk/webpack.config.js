@@ -18,19 +18,19 @@ const config = {
     output: { // the bundle is stored in the 'dist' folder (check package.json), 📖 -> https://webpack.js.org/configuration/output/
         path: path.resolve(__dirname, 'dist'),
         filename: 'extension.js',
+        clean: true,
+        // native-reg looks for ../prebuilds relative to the bundled script.
+        allowOutside: [path.resolve(__dirname, 'prebuilds')],
         libraryTarget: "commonjs2",
         devtoolModuleFilenameTemplate: "../[resource-path]",
     },
     devtool: 'source-map',
     externals: {
+        'fs-ext': 'commonjs ./fs-ext/fs-ext.js',
         vscode: "commonjs vscode" // the vscode-module is created on-the-fly and must be excluded. Add other modules that cannot be webpack'ed, 📖 -> https://webpack.js.org/configuration/externals/
     },
     resolve: { // support reading TypeScript and JavaScript files, 📖 -> https://github.com/TypeStrong/ts-loader
         extensions: ['.ts', '.js'],
-        alias: {
-            // Workaround for https://github.com/baudehlo/node-fs-ext/pull/104
-            './build/Release/fs-ext': './build/Release/fs-ext.node'
-        }
     },
     module: {
         rules: [{
@@ -53,7 +53,15 @@ const config = {
     plugins: [
         new CopyWebpackPlugin({
             patterns: [
-                { from: 'node_modules/native-reg/prebuilds', to: '../prebuilds' }
+                { from: 'node_modules/native-reg/prebuilds', to: '../prebuilds' },
+                { from: 'node_modules/native-reg/LICENSE*', to: 'licenses/native-reg-[name][ext]', noErrorOnMissing: true },
+                { from: 'node_modules/fs-ext/fs-ext.js', to: 'fs-ext/fs-ext.js' },
+                { from: 'node_modules/fs-ext/LICENSE.txt', to: 'fs-ext/LICENSE.txt' },
+                {
+                    from: 'node_modules/fs-ext/build/Release/fs_ext.node',
+                    to: 'fs-ext/build/Release/fs_ext.node',
+                    noErrorOnMissing: true
+                }
             ]
         })
     ]

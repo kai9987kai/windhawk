@@ -724,11 +724,11 @@
 	},
 	"scripts": {
 		"vscode:prepublish": "npm run clean && npm run webpack-prod",
-		"electron-rebuild": "electron-rebuild",
+		"electron-rebuild": "electron-rebuild --only fs-ext",
 		"webpack": "npm run electron-rebuild && webpack --mode development",
 		"webpack-dev": "npm run electron-rebuild && webpack --mode development --watch",
-		"webpack-prod": "npm run electron-rebuild -- -a ia32 && webpack --mode production",
-		"compile": "npm run electron-rebuild -- -a ia32 && tsc -p ./ --sourceMap false",
+		"webpack-prod": "npm run electron-rebuild && webpack --mode production",
+		"compile": "npm run electron-rebuild && tsc -p ./ --sourceMap false",
 		"lint": "eslint \"**/*.{ts,tsx}\"",
 		"watch": "npm run electron-rebuild && tsc -w -p ./",
 		"clean": "rimraf ./out/ ./dist/ ./prebuilds/"

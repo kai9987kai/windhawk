@@ -13,12 +13,23 @@ export type iniValue = {
 	}
 };
 
+function withLockedFile<T>(filePath: string, mode: 'sh' | 'ex', use: (fd: number) => T) {
+	// Opening with 'w' would truncate a settings file before obtaining its lock.
+	const fd = fs.openSync(filePath, mode === 'sh' ? 'r' : fs.constants.O_CREAT | fs.constants.O_RDWR);
+	try {
+		fsExt.flockSync(fd, mode);
+		try {
+			return use(fd);
+		} finally {
+			fsExt.flockSync(fd, 'un');
+		}
+	} finally {
+		fs.closeSync(fd);
+	}
+}
+
 export function fromFile(filePath: string) {
-	const fd = fs.openSync(filePath, 'r');
-	fsExt.flockSync(fd, 'sh');
-	const buffer = fs.readFileSync(fd);
-	fsExt.flockSync(fd, 'un');
-	fs.closeSync(fd);
+	const buffer = withLockedFile(filePath, 'sh', fd => fs.readFileSync(fd));
 
 	let contents: string;
 	if (buffer[0] === 0xFF && buffer[1] === 0xFE) {
@@ -55,19 +66,19 @@ export function fromFileOrDefault(filePath: string, defaultValue: iniValue = {})
 }
 
 export function toFile(filePath: string, value: iniValue) {
-	const fd = fs.openSync(filePath, 'w');
-	fsExt.flockSync(fd, 'ex');
-	fs.writeFileSync(fd, '\uFEFF' + ini.stringify(value), 'utf16le');
-	fsExt.flockSync(fd, 'un');
-	fs.closeSync(fd);
+	const buffer = Buffer.from('\uFEFF' + ini.stringify(value), 'utf16le');
+	withLockedFile(filePath, 'ex', fd => {
+		fs.writeFileSync(fd, buffer);
+		fs.ftruncateSync(fd, buffer.length);
+	});
 }
 
 function loadFsExt(): FsExtLike {
 	try {
-		// Keep file locking when the native module is available, but allow
-		// packaging flows to continue on machines that can't rebuild it.
-		const runtimeRequire = eval('require') as NodeRequire;
-		return runtimeRequire('fs-ext') as FsExtLike;
+		// Webpack maps this optional dependency to the packaged native binding.
+		// A deferred require keeps source-only development usable without a compiler.
+		// eslint-disable-next-line @typescript-eslint/no-require-imports
+		return require('fs-ext') as FsExtLike;
 	} catch (e) {
 		console.warn('fs-ext is unavailable, falling back to unlocked INI access:', e);
 		return {
