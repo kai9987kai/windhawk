@@ -1110,8 +1110,15 @@ function ModsBrowserOnline({ ContentWrapper }: Props) {
         <ModsContainer $extraBottomPadding={!devModeOptOut}>
           <BrowseHero>
             <HeroBadge>{t('appHeader.explore')}</HeroBadge>
-            <HeroTitle>{t('explore.pageTitle') || "Discover Windhawk Mods"}</HeroTitle>
-            <HeroDescription>{t('explore.pageDescription') || "Enhance your Windows experience with community-driven customizations."}</HeroDescription>
+            <HeroTitle>
+              {t('explore.pageTitle', 'Discover Windhawk mods')}
+            </HeroTitle>
+            <HeroDescription>
+              {t(
+                'explore.pageDescription',
+                'Search community mods or choose a collection to start exploring.'
+              )}
+            </HeroDescription>
           </BrowseHero>
           <SearchFilterContainer>
             <SearchFilterInput
@@ -1274,8 +1281,9 @@ function ModsBrowserOnline({ ContentWrapper }: Props) {
                         {preset.description}
                       </DiscoveryPresetDescription>
                       <DiscoveryPresetMeta>
-                        {discoveryPresetCounts[preset.key] || 0}{' '}
-                        {t('explore.presets.countSuffix') || "Results"}
+                        {t('explore.presets.modsCount', {
+                          count: discoveryPresetCounts[preset.key] ?? 0,
+                        })}
                       </DiscoveryPresetMeta>
                     </DiscoveryPresetCard>
                   ))}
@@ -1299,7 +1307,8 @@ function ModsBrowserOnline({ ContentWrapper }: Props) {
                         {mission.description}
                       </DiscoveryMissionDescription>
                       <DiscoveryMissionCue>
-                        <strong>{t('explore.missions.cueLabel') || "Research Cue"}:</strong> {mission.researchCue}
+                        <strong>{t('explore.missions.cueLabel', 'Tip')}</strong>
+                        {' · '}{mission.researchCue}
                       </DiscoveryMissionCue>
                       <DiscoveryMissionTokenRow>
                         {mission.followUpQueries.map((query) => (
@@ -1319,7 +1328,7 @@ function ModsBrowserOnline({ ContentWrapper }: Props) {
                             handleClearFilters();
                           }}
                         >
-                          {t('explore.missions.startAction') || "Start Mission"}
+                          {t('explore.missions.start', 'Start mission')}
                         </Button>
                       </DiscoveryMissionActions>
                     </DiscoveryMissionCard>
@@ -1331,10 +1340,16 @@ function ModsBrowserOnline({ ContentWrapper }: Props) {
           {activeDiscoveryMission && filterOptions.size === 0 && (
             <MissionWorkbenchSection>
               <DiscoveryPresetsTitle>
-                {t('explore.missions.workbenchTitle') || "Mission Workbench"}
+                {t('explore.missions.workbenchTitle', {
+                  mission: activeDiscoveryMission.title,
+                  defaultValue: '{{mission}} workbench',
+                })}
               </DiscoveryPresetsTitle>
               <DiscoveryPresetsDescription>
-                {t('explore.missions.workbenchDescription') || "Active mission targets and verification steps."}
+                {t(
+                  'explore.missions.workbenchDescription',
+                  'Compare candidates and review the checks for this mission.'
+                )}
               </DiscoveryPresetsDescription>
               <MissionWorkbenchGrid>
                 <MissionWorkbenchColumn>
@@ -1346,7 +1361,7 @@ function ModsBrowserOnline({ ContentWrapper }: Props) {
                       {activeDiscoveryMission.description}
                     </MissionWorkbenchDescription>
                     <MissionWorkbenchMeta>
-                      {t('explore.missions.checksLabel') || "Verification Checks"}
+                      {t('explore.missions.verify', 'Verify first')}
                     </MissionWorkbenchMeta>
                     <DiscoveryMissionChecklist>
                       {activeDiscoveryMission.verificationChecks.map((check) => (

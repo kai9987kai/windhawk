@@ -14,6 +14,19 @@ describe('Installed mods in the sample webview', () => {
     cy.contains('button', 'Save snapshot').should('be.visible');
   });
 
+  it('shows readable labels and a named workbench in Explore', () => {
+    cy.contains('button', /^Explore$/).click();
+    cy.contains('h1', 'Discover Windhawk mods').should('be.visible');
+    cy.contains('button', 'Fresh updates')
+      .invoke('text')
+      .should('match', /\d+ mods?/i);
+    cy.contains('button', 'Start mission').click();
+    cy.contains(/.+ workbench/).should('exist');
+    cy.get('body').should('not.contain.text', '{{mission}}');
+    cy.get('body').should('not.contain.text', 'explore.missions.');
+    cy.get('body').should('not.contain.text', 'explore.presets.');
+  });
+
   it('preserves saved snapshots while comparing temporary JSON', () => {
     openInventory();
     cy.saveSnapshot('Before');
