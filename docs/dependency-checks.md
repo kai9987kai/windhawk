@@ -1,6 +1,6 @@
 # Dependency checks
 
-Use Node.js 24 and npm 11. The extension and the React webview are separate npm projects. Their lockfiles are the inputs for CI. See [the verification commands](../CONTRIBUTING.md#quick-verification).
+Use Node.js 24.15 or later in the 24.x line and npm 11. The extension and the React webview are separate npm projects. Their lockfiles are the inputs for CI. See [the verification commands](../CONTRIBUTING.md#quick-verification).
 
 ## What changed
 
@@ -20,7 +20,7 @@ Of the 303 source lockfile alerts, 226 affected packages now resolve outside the
 - Commit each changed manifest with its matching lockfile. Keep installed trees, compiled bundles, Nx caches, portable staging, archives and installers out of Git.
 - Run `node scripts/check-dependencies.mjs` from the repository root. This checks the Git index, direct dependencies, registry URLs, the format of SHA-512 integrity values and the pinned Electron version. The actual archive integrity check happens during `npm ci`.
 - Install with `npm ci --ignore-scripts` in each project. Audit both complete dependency trees including development and optional packages. A registry error or an incomplete scan is a failed check.
-- Keep overrides as narrow as possible. The webview currently overrides transitive parser, glob, sanitizer and CSS dependencies. The extension overrides minimatch and node-gyp's tar dependency. Recheck whether each override can be dropped when its parent is updated. Run lint, type checks, Jest, the production build, asset verification and the browser suite after changes.
+- Keep overrides as narrow as possible. The webview currently overrides transitive parser, glob, sanitizer and CSS dependencies. The extension overrides minimatch and selects node-gyp 13 for @electron/rebuild. The previous build tool used an incompatible extraction API with tar 8. Recheck each override when its parent is updated. Exercise the production extension under Electron on Windows x64 and ARM64 as well as the lint, type, Jest, asset and browser checks.
 - `node scripts/check-webview.mjs` checks that the production HTML retains the extension's insertion point, references hashed local JS and CSS files, and ships the editor worker, licenses and every source translation. Pass a separate UI workspace path for an isolated build.
 
 ## Runtime limits

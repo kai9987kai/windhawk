@@ -8,11 +8,12 @@
 
 ## Quick verification
 
-Use Node.js 24 and npm 11. Run the following offline checks from the repository root. They use the Git index, so stage intended changes before checking which generated files are tracked.
+Use Node.js 24.15 or later in the 24.x line and npm 11. Run the following offline checks from the repository root. They use the Git index, so stage intended changes before checking which generated files are tracked.
 
 ```powershell
 node --test scripts/check-dependencies.test.mjs
 node scripts/check-dependencies.mjs
+node scripts/check-native-source.mjs
 ./scripts/check-runtime-policy.ps1
 ```
 

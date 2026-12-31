@@ -766,8 +766,8 @@
 	},
 	"overrides": {
 		"minimatch@>=7 <11.0.8": "11.0.31",
-		"node-gyp": {
-			"tar": "8.2.3"
+		"@electron/rebuild": {
+			"node-gyp": "13.2.0"
 		}
 	}
 }
