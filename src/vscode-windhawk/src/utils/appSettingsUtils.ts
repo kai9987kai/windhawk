@@ -42,9 +42,6 @@ const APP_SETTINGS_FIELDS = [
 	{ name: 'injectIntoCriticalProcesses', storageName: 'InjectIntoCriticalProcesses', type: 'boolean', location: 'engine' },
 	{ name: 'injectIntoIncompatiblePrograms', storageName: 'InjectIntoIncompatiblePrograms', type: 'boolean', location: 'engine' },
 	{ name: 'injectIntoGames', storageName: 'InjectIntoGames', type: 'boolean', location: 'engine' },
-	{ name: 'usePhantomInjection', storageName: 'UsePhantomInjection', type: 'boolean', location: 'engine' },
-	{ name: 'useModuleStomping', storageName: 'UseModuleStomping', type: 'boolean', location: 'engine' },
-	{ name: 'useIndirectSyscalls', storageName: 'UseIndirectSyscalls', type: 'boolean', location: 'engine', defaultValue: true },
 ] as const satisfies readonly FieldDescriptor[];
 
 type StorageFieldName = typeof APP_SETTINGS_FIELDS[number]['storageName'];

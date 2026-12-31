@@ -263,9 +263,6 @@ function Settings() {
   const [engineInjectIntoIncompatiblePrograms, setEngineInjectIntoIncompatiblePrograms] =
     useState(false);
   const [engineInjectIntoGames, setEngineInjectIntoGames] = useState(false);
-  const [engineUsePhantomInjection, setEngineUsePhantomInjection] = useState(false);
-  const [engineUseModuleStomping, setEngineUseModuleStomping] = useState(false);
-  const [engineUseIndirectSyscalls, setEngineUseIndirectSyscalls] = useState(true);
 
   const resetMoreAdvancedSettings = useCallback(() => {
     setAppLoggingVerbosity(appSettings?.loggingVerbosity ?? 0);
@@ -279,9 +276,6 @@ function Settings() {
       appSettings?.engine?.injectIntoIncompatiblePrograms ?? false
     );
     setEngineInjectIntoGames(appSettings?.engine?.injectIntoGames ?? false);
-    setEngineUsePhantomInjection(appSettings?.engine?.usePhantomInjection ?? false);
-    setEngineUseModuleStomping(appSettings?.engine?.useModuleStomping ?? false);
-    setEngineUseIndirectSyscalls(appSettings?.engine?.useIndirectSyscalls ?? true);
   }, [appSettings]);
 
   const { getAppSettings } = useGetAppSettings(
@@ -1444,9 +1438,6 @@ function Settings() {
                 injectIntoIncompatiblePrograms:
                   engineInjectIntoIncompatiblePrograms,
                 injectIntoGames: engineInjectIntoGames,
-                usePhantomInjection: engineUsePhantomInjection,
-                useModuleStomping: engineUseModuleStomping,
-                useIndirectSyscalls: engineUseIndirectSyscalls,
               },
             },
           });
@@ -1582,32 +1573,6 @@ function Settings() {
                 }}
               >
                 {t('settings.processList.excludeGames')}
-              </Checkbox>
-            </Space>
-          </List.Item>
-          <List.Item>
-            <SettingsListItemMeta
-              title="Advanced Stealth & Evasion (Research)"
-              description="Configure experimental target process injection mechanisms for stealth. Alters how the backend engine hooks into processes."
-            />
-            <Space direction="vertical">
-              <Checkbox
-                checked={engineUsePhantomInjection}
-                onChange={(e) => setEngineUsePhantomInjection(e.target.checked)}
-              >
-                Use Phantom Thread Pool Injection
-              </Checkbox>
-              <Checkbox
-                checked={engineUseModuleStomping}
-                onChange={(e) => setEngineUseModuleStomping(e.target.checked)}
-              >
-                Use Module Stomping
-              </Checkbox>
-              <Checkbox
-                checked={engineUseIndirectSyscalls}
-                onChange={(e) => setEngineUseIndirectSyscalls(e.target.checked)}
-              >
-                Use Indirect Syscalls
               </Checkbox>
             </Space>
           </List.Item>

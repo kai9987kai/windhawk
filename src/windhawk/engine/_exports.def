@@ -31,3 +31,7 @@ EXPORTS
 	InternalWh_Disasm
 	InternalWh_GetUrlContent
 	InternalWh_FreeUrlContent
+	InternalWh_GetProcessInfo
+	InternalWh_RegisterCallback
+	InternalWh_UnregisterCallback
+	InternalWh_GetSystemInfo

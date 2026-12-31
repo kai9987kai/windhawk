@@ -2,4 +2,10 @@
 artifacts/*.exe
 artifacts/portable-build/
 artifacts/backups/
-artifacts/installer-build/*.log
+artifacts/installer-build/**/*.log
+src/vscode-windhawk-ui/*.log
+src/vscode-windhawk/prebuilds/
+**/__pycache__/
+*.pyc
+/x64/
+/git_status.txt

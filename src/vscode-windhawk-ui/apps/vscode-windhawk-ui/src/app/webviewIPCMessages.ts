@@ -96,9 +96,6 @@ export type AppSettings = {
     injectIntoCriticalProcesses: boolean;
     injectIntoIncompatiblePrograms: boolean;
     injectIntoGames: boolean;
-    usePhantomInjection: boolean;
-    useModuleStomping: boolean;
-    useIndirectSyscalls: boolean;
   };
 };
 

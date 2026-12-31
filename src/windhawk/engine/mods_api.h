@@ -75,7 +75,7 @@ typedef struct tagWH_PROCESS_INFO {
     WCHAR commandLine[4096];
 } WH_PROCESS_INFO;
 
-typedef enum tagWH_CALLBACK_TYPE {
+typedef enum tagWH_CALLBACK_TYPE : int {
     WH_CALLBACK_MOD_LOADED,
     WH_CALLBACK_SETTINGS_CHANGED,
     WH_CALLBACK_PROCESS_CREATED,
@@ -413,6 +413,12 @@ inline const WH_URL_CONTENT* Wh_GetUrlContent(
         InternalWh_GetUrlContent(InternalWhModPtr, url, options), NULL);
 }
 
+/**
+ * @brief Frees the content of a URL returned by `Wh_GetUrlContent`.
+ * @since Windhawk v1.5
+ * @param content The content to free. If `NULL`, the function does nothing.
+ * @return None.
+ */
 inline void Wh_FreeUrlContent(const WH_URL_CONTENT* content) {
     WH_INTERNAL(InternalWh_FreeUrlContent(InternalWhModPtr, content));
 }
@@ -421,6 +427,10 @@ inline BOOL Wh_GetProcessInfo(WH_PROCESS_INFO* processInfo) {
     return WH_INTERNAL_OR(InternalWh_GetProcessInfo(InternalWhModPtr, processInfo), FALSE);
 }
 
+/**
+ * The timer variant returns a waitable handle owned by the mod.
+ * Release it with Wh_UnregisterCallback. Other event types are reserved.
+ */
 inline HANDLE Wh_RegisterCallback(WH_CALLBACK_TYPE type,
                                    WH_CALLBACK_FUNC callback,
                                    void* context,

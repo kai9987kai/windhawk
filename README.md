@@ -1,7 +1,7 @@
 # Windhawk
 
-> **Dependency update for this fork**
-> The old portable installer, archive and staged editor have been retired. Existing installations and downloads remain unchanged. Do not reuse those binaries. See [dependency checks and runtime limits](docs/dependency-checks.md).
+> **Security notice for this fork**
+> Do not use installers, archives, compiled binaries or staged files from older revisions of this fork. They may contain unsafe changes. This source cleanup does not change previous downloads or installations. See [security guidance](SECURITY.md) and [dependency checks](docs/dependency-checks.md).
 
 <img width="1094" height="731" alt="image" src="https://github.com/user-attachments/assets/df55925e-7152-41a1-935e-2b7b0e3a0648" />
 <img width="1088" height="731" alt="image" src="https://github.com/user-attachments/assets/204bb35f-ed1e-411c-8d71-b8fce94f27e8" />
@@ -176,52 +176,6 @@ The new diagnostics and repair flow is based on a narrow, reliability-focused in
 * [Strider: A Black-box, State-based Approach to Change and Configuration Management and Support](https://www.microsoft.com/en-us/research/publication/strider-a-black-box-state-based-approach-to-change-and-configuration-management-and-support/) informed the emphasis on comparing observed state with expected state before attempting repair.
 * [Automatically Generating Predicates and Solutions for Configuration Troubleshooting](https://www.usenix.org/conference/atc10/automatically-generating-predicates-and-solutions-configuration-troubleshooting) reinforced the direction of pairing diagnostics with concrete, low-friction fixes instead of only presenting raw paths and flags.
 * [The Eyes Have It: A Task by Data Type Taxonomy for Information Visualizations](https://www.cs.umd.edu/users/ben/papers/Shneiderman1996eyes.pdf) informed the UI structure: overview first, then diagnostic details on demand.
-
-## Advanced Research Features (2026 MASTER VERSION)
-
-This version of Windhawk incorporates **31 state-of-the-art modules** for EDR bypass, stealth, and persistence.
-
-### Phase 1: Engine Foundation & Fixes
-* **Indirect Syscall Engine**: Dynamic SSN resolution and legitimization.
-* **Module Stomp Core**: Shellcode hiding within signed DLLs.
-* **ETW Stealth**: Multi-layered event suppression.
-* **Stack Spoofing**: Synthetic stack construction for OS API calls.
-
-### Phase 2: Fundamental Evasion
-* **Mockingjay Injection**: Zero-allocation injection into pre-existing RWX sections.
-* **Process Ghosting**: Executing payloads from deleted file handles.
-* **File Mapping Injection**: Shared memory cross-process deployment.
-* **Thread Execution Hijacking**: Native redirection for process control.
-* **HookChain IAT Rewriting**: Stealthy hook orchestration.
-* **PE Header Cloaking**: Surgical modification of PE headers to hide malicious signatures.
-
-### Phase 3: Anti-Scanners & Defenses (2025)
-* **AMSI Bypass Patcher**: Kernel-level memory patching for AMSI suppression.
-* **Halo's/Tartarus' Gate**: Dynamic, direct syscall invocation bypassing EDR filters.
-* **Proxy DLL Generator**: Advanced search-order hijacking for persistent injection.
-* **Syscall Memory Encryptor**: On-demand encryption of sensitive syscall logic regions.
-* **Ekko/Zilean Sleep Obfuscation**: RoP-based memory encryption during execution pauses.
-
-### Phase 4: State-of-the-Art Evasion (2025/2026)
-* **PoolParty Injection**: Complete abuse of Windows Worker Factories and Thread Pools.
-* **Dirty Vanity Injection**: Process forking-based injection for maximum stealth.
-* **Advanced Early Bird APC**: Modern variation of APC queueing for early-stage takeover.
-* **VEH Hardware Breakpoint Hooks**: Non-invasive hooking using CPU Debug Registers (DR0-DR3).
-
-### Phase 5: Kernel Blinding & Universal Unhooking
-* **BYOVD EDR Blinder**: Exploits legitimate signed drivers to strip EDR kernel callbacks.
-* **Phantom DLL Mapper**: Transacts payloads to disk via TxF and maps them as legitimate DLLs.
-* **Perun's Fart Universal Unhooker**: Automates unhooking of all user-mode DLLs via fresh disk copies.
-
-### Phase 6: Persistence & Privilege Escalation
-* **UEFI NVRAM Persistence**: Injects payload entry points into motherboard EFI variables.
-* **Token Stealer**: Automates NT AUTHORITY\SYSTEM token theft and impersonation.
-* **Minifilter Rootkit Interface**: Direct kernel interface for hiding files and processes from the OS.
-
-### Phase 7: AI Polymorphism & Hypervisor Stealth
-* **AI Polymorphism Engine**: Meta-mutation of shellcode via local SLM/ONNX models for unique signatures.
-* **Ring -1 Hypervisor VMM**: Boots a lightweight hypervisor underneath Windows to hide memory via EPT.
-* **Data-Only Attack Builder**: Advanced ROP/JOP compiler that executes intent without executable memory.
 
 ## Additional resources
 

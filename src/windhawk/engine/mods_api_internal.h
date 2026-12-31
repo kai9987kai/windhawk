@@ -20,7 +20,8 @@ typedef struct tagWH_GET_URL_CONTENT_OPTIONS WH_GET_URL_CONTENT_OPTIONS;
 typedef struct tagWH_URL_CONTENT WH_URL_CONTENT;
 
 typedef struct tagWH_PROCESS_INFO WH_PROCESS_INFO;
-typedef enum tagWH_CALLBACK_TYPE WH_CALLBACK_TYPE;
+enum tagWH_CALLBACK_TYPE : int;
+typedef tagWH_CALLBACK_TYPE WH_CALLBACK_TYPE;
 typedef void (*WH_CALLBACK_FUNC)(WH_CALLBACK_TYPE type, void* data, void* context);
 typedef struct tagWH_SYSTEM_INFO WH_SYSTEM_INFO;
 

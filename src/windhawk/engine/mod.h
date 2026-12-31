@@ -1,7 +1,7 @@
 #pragma once
 
-#include "mods_api.h"
 #include "mod_sandbox.h"
+#include "mods_api.h"
 
 class LoadedMod {
    public:
@@ -55,7 +55,6 @@ class LoadedMod {
                          void** originalFunction);
     BOOL RemoveFunctionHook(void* targetFunction);
     BOOL ApplyHookOperations();
-    void RegisterGuardPages();
 
     HANDLE FindFirstSymbol(HMODULE hModule,
                            PCWSTR symbolServer,
@@ -118,11 +117,8 @@ class LoadedMod {
 
     wil::unique_hmodule m_modModule;
     std::unique_ptr<ModSandbox::SandboxObject> m_sandbox;
-
-    // Callbacks registered by the mod
-    std::vector<HANDLE> m_callbacks;
-    bool m_useHwbpHooking = false;
-    std::vector<void*> m_hookedTargets;
+    std::mutex m_timerMutex;
+    std::vector<wil::unique_handle> m_timers;
 };
 
 class Mod {
@@ -137,7 +133,6 @@ class Mod {
     void Unload();
 
     HMODULE GetLoadedModModuleHandle();
-    void RegisterGuardPages();
 
     static bool ShouldLoadInRunningProcess(PCWSTR modName);
 

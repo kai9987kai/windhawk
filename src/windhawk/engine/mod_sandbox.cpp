@@ -46,7 +46,7 @@ SetThreadInformation_t GetSetThreadInformation() {
 
 }  // namespace
 
-SandboxObject::SandboxObject(PCWSTR objectName, const SandboxLimits& limits) 
+SandboxObject::SandboxObject(PCWSTR objectName, const SandboxLimits& limits)
     : m_limits(limits) {
     VERBOSE(L"Sandbox Object requested: %s", objectName ? objectName : L"Anonymous");
 }
@@ -69,7 +69,7 @@ bool SandboxObject::ApplyThreadLimits(HANDLE hThread) {
         ZeroMemory(&powerThrottling, sizeof(powerThrottling));
         powerThrottling.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
         powerThrottling.ControlMask = THREAD_POWER_THROTTLING_EXECUTION_SPEED;
-        
+
         // If CPU limit is strict (e.g., < 50%), enable heavy throttling
         if (m_limits.maxCpuPercentage < 50) {
             powerThrottling.StateMask = THREAD_POWER_THROTTLING_EXECUTION_SPEED;

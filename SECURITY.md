@@ -1,21 +1,17 @@
-# Security Policy
+# Security notice for this fork
 
-## Supported Versions
+Older revisions of this fork contained unsafe native and sample code, including credential theft, rootkit and security evasion components. Treat historical installers, build outputs and portable folders as untrusted. Do not copy them into a fresh build or use them to verify this revision. Updating a Git checkout does not remediate a computer that has run an older binary. Use your organization's incident response process if one was run.
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+## Reviewed source baseline
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+The reference is [Windhawk v1.7.3 from ramensoftware](https://github.com/ramensoftware/windhawk/tree/c165997c54e71dad897460232d595db7cf2c06ab). Its native tree is `fd0748a8e717a54a7451086f7fcfa6762e0d0b84`. The original fork base `b59b38cd7` has the same tree. The cleanup restores the original process and mod loading code. It removes the extra mechanisms, their settings, bundled examples and generated native binaries.
 
-## Reporting a Vulnerability
+The retained native changes are the editor launch environment fix, per-mod scheduling preferences, process and system information, waitable timers and the project entries and exports for those features. The scheduling preferences are hints, not a security sandbox. The timer API returns a waitable handle. No event dispatcher runs on unload. WTL 10.0.10320 matches the [NuGet archive](https://www.nuget.org/packages/wtl/10.0.10320) with SHA-256 `28670adb25c05772a4b5d7c598c98b1567587b377d689a792845b026768f4d3a`. The bundled log viewer and DIA libraries match the upstream revision.
 
-Use this section to tell people how to report a vulnerability.
+Run `node scripts/check-native-source.mjs` before building in a clean checkout. It verifies the Git index of the reviewed native source, dependencies and log viewer, and rejects changes outside the index to these files. It also blocks tracked generated binaries and unexpected sample mods. Review changes against the reference before revising the SHA-256 fingerprint of the NUL-separated `git ls-files --stage` records. A matching fingerprint only indicates that those inputs match this review. It cannot establish the trustworthiness of downloaded tools, third-party mods or an installed copy.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+The Windows CI job rebuilds all native Release targets and checks the library exports. It tests local DLL loading and portable INI storage in an isolated process. It never installs a service, activates mods or starts a system-wide session.
+
+## Reporting a security problem
+
+Use [GitHub private vulnerability reporting](https://github.com/kai9987kai/windhawk/security/advisories/new) when available. Include the affected revision, observed behavior and relevant sanitized logs. Keep credentials, private data and live payloads out of reports and public issues.
