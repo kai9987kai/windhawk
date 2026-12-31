@@ -48,17 +48,7 @@ foreach ($target in $targets) {
     }
 }
 
-$tests = Join-Path $root 'tests\native'
-$temp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("windhawk-native-" + [guid]::NewGuid().ToString('N')))
-Push-Location $temp.FullName
-try {
-    & cl.exe /nologo /std:c++20 /EHsc /DUNICODE /D_UNICODE "/I$tests" "/I$native\shared" "/I$native\shared\libraries" "/I$native\engine" "$tests\portable.cpp" "$native\shared\portable_settings.cpp" advapi32.lib /Fe:portable-check.exe
-    if ($LASTEXITCODE) { throw 'Could not compile the native smoke test' }
-    & .\portable-check.exe (Join-Path $release '64\windhawk.dll') (Join-Path $temp.FullName 'engine.ini')
-    if ($LASTEXITCODE) { throw 'Native smoke test failed' }
-} finally {
-    Pop-Location
-}
+& (Join-Path $PSScriptRoot 'test-engine-load.ps1') -Architecture x64
 
 # Only write a receipt after all configurations and the isolated test pass.
 $hashes = [ordered]@{}

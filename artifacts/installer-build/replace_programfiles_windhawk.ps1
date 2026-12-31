@@ -1,8 +1,13 @@
-$ErrorActionPreference = "Stop"
+param(
+    [string]$SourceRoot = "$env:LOCALAPPDATA\Programs\Windhawk-Custom-Portable",
+    [string]$TargetRoot = "$env:ProgramFiles\Windhawk",
+    [switch]$ValidateOnly
+)
 
-$repoRoot = "C:\Users\kai99\Desktop\New folder (12)\windhawk"
-$sourceRoot = "C:\Users\kai99\AppData\Local\Programs\Windhawk-Custom-Portable"
-$targetRoot = "C:\Program Files\Windhawk"
+$ErrorActionPreference = 'Stop'
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).ProviderPath
+$sourceRoot = (Resolve-Path -LiteralPath $SourceRoot).ProviderPath
+$targetRoot = (Resolve-Path -LiteralPath $TargetRoot).ProviderPath
 $backupRoot = Join-Path $repoRoot ("artifacts\backups\programfiles-windhawk-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 $logPath = Join-Path $repoRoot "artifacts\installer-build\replace_programfiles_windhawk.log"
 
@@ -88,18 +93,28 @@ function Set-InstalledEngineConfig {
     ) | Set-Content -Path $EngineIniPath -Encoding ASCII
 }
 
+# Validate both roots before any backup, process stop, or write.
+& (Join-Path $repoRoot 'scripts\check-portable.ps1') -Root $sourceRoot
+$sourceConfig = Join-Path $sourceRoot 'windhawk.ini'
+$targetConfig = Join-Path $targetRoot 'windhawk.ini'
+$targetExe = Join-Path $targetRoot 'windhawk.exe'
+if (!(Test-Path -LiteralPath $targetExe -PathType Leaf) -or
+    (Get-IniValue $targetConfig 'Storage' 'Portable') -ne '0' -or
+    !(Get-IniValue $targetConfig 'Storage' 'AppDataPath') -or
+    !(Get-IniValue $targetConfig 'Storage' 'RegistryKey') -or
+    (Get-IniValue $targetConfig 'Storage' 'EnginePath') -ne (Get-IniValue $sourceConfig 'Storage' 'EnginePath')) {
+    throw 'Expected an installed Windhawk target with matching engine version and storage settings'
+}
+foreach ($dir in @($sourceRoot, $targetRoot)) {
+    if (((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        (Get-ChildItem -LiteralPath $dir -Recurse -Force -Attributes ReparsePoint | Select-Object -First 1)) {
+        throw "Linked installation path: $dir"
+    }
+}
+if ($ValidateOnly) { return }
 Start-Transcript -Path $logPath -Force | Out-Null
-
 try {
-    if (-not (Test-Path $sourceRoot)) {
-        throw "Source install not found: $sourceRoot"
-    }
-
-    if (-not (Test-Path $targetRoot)) {
-        throw "Target install not found: $targetRoot"
-    }
-
-    Get-Process windhawk -ErrorAction SilentlyContinue | ForEach-Object {
+    Get-Process windhawk -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $targetExe } | ForEach-Object {
         try {
             Stop-Process -Id $_.Id -Force -ErrorAction Stop
         } catch {
@@ -149,7 +164,8 @@ try {
         Set-InstalledEngineConfig -WindhawkIniPath $targetWindhawkIniPath -EngineIniPath $engineIniPath
     }
 
-    Start-Process -FilePath (Join-Path $targetRoot "windhawk.exe") -WorkingDirectory $targetRoot
+    & (Join-Path $repoRoot 'scripts\check-native-release.ps1') -Root $targetRoot -EngineRelativePath (Get-IniValue $targetConfig 'Storage' 'EnginePath')
+    Start-Process -FilePath $targetExe -WorkingDirectory $targetRoot
     Write-Host "Replacement completed successfully."
     Write-Host "Backup: $backupRoot"
 } finally {

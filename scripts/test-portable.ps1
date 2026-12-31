@@ -74,4 +74,32 @@ if ((Get-FileHash $builtIndex).Hash -ne (Get-FileHash "$installed\webview\index.
 }
 & node "$PSScriptRoot\test-extension.cjs" "$target\UI\electron.exe" $installed
 if ($LASTEXITCODE) { throw 'Installed extension did not pass the Electron checks' }
+# Test direct staged-copy and staged-move entry points without creating shortcuts.
+$helpers = Join-Path $repo 'artifacts\installer-build'
+$copy = Join-Path $temp 'staged copy'
+& "$helpers\install_staged_portable.ps1" -StagingRoot $staged -TargetRoot $copy -NoShortcuts
+$changed = Join-Path $copy "$engine\64\windhawk.dll"
+[IO.File]::AppendAllText($changed, 'changed')
+$rejected = $false
+try { & "$PSScriptRoot\check-portable.ps1" -Root $copy } catch {
+    if ($_.Exception.Message -notlike 'Missing or changed native file*') { throw }
+    $rejected = $true
+}
+if (!$rejected) { throw 'Modified engine passed the release check' }
+Copy-Item -LiteralPath "$staged\$engine\64\windhawk.dll" -Destination $changed -Force
+[IO.File]::WriteAllText("$target\Data\Engine\settings.ini", 'keep')
+& "$helpers\installer-build\install_staged_portable.ps1" -StagingRoot $copy -TargetRoot $target -NoShortcuts -Move
+if ((Test-Path $copy) -or [IO.File]::ReadAllText("$target\Data\Engine\settings.ini") -ne 'keep') {
+    throw 'Staged move did not preserve settings'
+}
+
+# Read-only validation against an inert installed-mode config. Never stop, launch
+# or write to a real machine-wide installation.
+$probe = New-Item -ItemType Directory -Path (Join-Path $temp 'installed-mode probe')
+Set-Content "$probe\windhawk.exe" 'marker'
+Set-Content "$probe\windhawk.ini" @('[Storage]', 'Portable=0', "EnginePath=$engine",
+    'AppDataPath=Data', 'RegistryKey=HKCU\Software\WindhawkTest') -Encoding ascii
+& "$helpers\installer-build\replace_programfiles_windhawk.ps1" -SourceRoot $target -TargetRoot $probe.FullName -ValidateOnly
+if (@(Get-ChildItem -LiteralPath $probe.FullName).Count -ne 2) { throw 'Validation changed the probe' }
+Write-Output 'Verified staged copy, native tamper rejection, staged move and read-only installed-mode validation.'
 Write-Output 'Clean portable installer passed on the isolated Electron fixture. No release artifacts published.'

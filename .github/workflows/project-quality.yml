@@ -22,6 +22,8 @@ jobs:
           node-version: 24
       - name: Verify sources, rebuild Windows targets and test portable storage
         run: ./scripts/test-native.ps1
+      - name: Load and test the Win32 engine in a 32-bit process
+        run: ./scripts/test-engine-load.ps1 -Architecture x86
       - name: Install locked inputs for the portable integration test
         run: |
           npm ci --prefix src/vscode-windhawk --ignore-scripts --no-audit --no-fund
@@ -58,6 +60,10 @@ jobs:
         run: node ../../scripts/test-extension.cjs node_modules/electron/dist/electron.exe
       - name: Test installer updates and rollback without shortcuts
         run: ../../scripts/test-installer.ps1
+      - name: Build and load the ARM64 engine on Windows ARM64
+        if: matrix.os == 'windows-11-arm'
+        working-directory: .
+        run: ./scripts/test-engine-load.ps1 -Architecture arm64
 
   vscode-extension:
     runs-on: windows-latest
