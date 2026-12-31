@@ -1,9 +1,10 @@
-import { faCaretDown, faFilter, faGripVertical, faHdd, faList, faSearch, faStar } from '@fortawesome/free-solid-svg-icons';
+import { faCaretDown, faClockRotateLeft, faFilter, faGripVertical, faHdd, faList, faSearch, faStar } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { Alert, Badge, Button, Empty, Modal, Spin, Switch, Table, Tag, Tooltip } from 'antd';
+import type { InputRef } from 'antd/lib/input';
 import { ItemType } from 'antd/lib/menu/hooks/useItems';
 import { produce } from 'immer';
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBlocker, useNavigate, useParams } from 'react-router-dom';
 import styled, { css } from 'styled-components';
@@ -31,7 +32,12 @@ import {
   RepositoryDetails,
 } from '../webviewIPCMessages';
 import localModIcon from './assets/local-mod-icon.svg';
-import { getLocalModsOverview, matchesLocalModFilters } from './localModsInsights';
+import InventorySnapshotsModal from './InventorySnapshotsModal';
+import {
+  filterAndSortLocalMods,
+  getLocalModsOverview,
+  toggleLocalModFilter,
+} from './localModsInsights';
 import {
   mockModsBrowserLocalFeaturedMods,
   mockModsBrowserLocalInitialMods,
@@ -42,6 +48,8 @@ import ModDetails from './ModDetails';
 
 const SectionHeader = styled.div`
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: space-between;
   align-items: start;
   margin-top: 20px;
@@ -55,12 +63,35 @@ const SearchFilterContainer = styled.div`
   display: flex;
   gap: 10px;
   margin-top: 12px;
-  margin-bottom: 20px;
+  margin-bottom: 8px;
 `;
 
 const SearchFilterInput = styled(InputWithContextMenu)`
+  flex: 1;
+  min-width: 0;
+
   > .ant-input-prefix {
     margin-inline-end: 8px;
+  }
+`;
+
+const FilterSummary = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 16px;
+  font-size: 13px;
+
+  > [role='status'] {
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  > button {
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 `;
 
@@ -159,6 +190,11 @@ const QuickFocusRow = styled.div`
 `;
 
 const QuickFocusButton = styled(Button)<{ $active: boolean }>`
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+
   ${({ $active }) => css`
     border-color: ${$active ? 'rgba(24, 144, 255, 0.45)' : 'rgba(255, 255, 255, 0.12)'};
     background: ${$active ? 'rgba(24, 144, 255, 0.12)' : 'rgba(255, 255, 255, 0.03)'};
@@ -184,7 +220,7 @@ interface Props {
 }
 
 function ModsBrowserLocal({ ContentWrapper }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const navigate = useNavigate();
 
@@ -204,9 +240,11 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
   const [runtimeDiagnostics, setRuntimeDiagnostics] =
     useState<AppRuntimeDiagnostics | null>(mockRuntimeDiagnostics);
 
+  const filterInput = useRef<InputRef>(null);
   const [filterText, setFilterText] = useState('');
   const [filterOptions, setFilterOptions] = useState<Set<string>>(new Set());
   const [filterDropdownOpen, setFilterDropdownOpen] = useState(false);
+  const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
     try {
@@ -226,66 +264,12 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
     }
   }, []);
 
-  const installedModsFilteredAndSorted = useMemo(() => {
-    if (!installedMods) {
-      return installedMods;
-    }
-
-    const filterWords = filterText.toLowerCase().split(/\s+/)
-      .map(word => word.trim())
-      .filter(word => word.length > 0);
-    return Object.entries(installedMods)
-      .filter(([modId, mod]) => {
-        // Apply text filter
-        if (filterWords.length > 0) {
-          const textMatch = filterWords.every((filterWord) => {
-            return (
-              modId.toLowerCase().includes(filterWord) ||
-              mod.metadata?.name?.toLowerCase().includes(filterWord) ||
-              mod.metadata?.description?.toLowerCase().includes(filterWord)
-            );
-          });
-          if (!textMatch) {
-            return false;
-          }
-        }
-
-        // Apply category filters - if none selected, show all
-        if (filterOptions.size === 0) {
-          return true;
-        }
-
-        // Use AND logic - mod must match ALL selected filters
-        return matchesLocalModFilters(modId, mod, filterOptions);
-      })
-      .sort((a, b) => {
-        const [modIdA, modA] = a;
-        const [modIdB, modB] = b;
-        const modAIsLocal = modIdA.startsWith('local@');
-        const modBIsLocal = modIdB.startsWith('local@');
-
-        if (modAIsLocal !== modBIsLocal) {
-          return modAIsLocal ? -1 : 1;
-        }
-
-        const modATitle = (modA.metadata?.name || modIdA).toLowerCase();
-        const modBTitle = (modB.metadata?.name || modIdB).toLowerCase();
-
-        if (modATitle < modBTitle) {
-          return -1;
-        } else if (modATitle > modBTitle) {
-          return 1;
-        }
-
-        if (modIdA < modIdB) {
-          return -1;
-        } else if (modIdA > modIdB) {
-          return 1;
-        }
-
-        return 0;
-      });
-  }, [installedMods, filterText, filterOptions]);
+  const installedModsFilteredAndSorted = useMemo(
+    () =>
+      installedMods &&
+      filterAndSortLocalMods(installedMods, filterText, filterOptions),
+    [installedMods, filterText, filterOptions]
+  );
 
   const featuredModsShuffled = useMemo(() => {
     if (!featuredMods) {
@@ -495,25 +479,7 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
   const [detailsButtonClicked, setDetailsButtonClicked] = useState(false);
 
   const handleFilterChange = (key: string) => {
-    setFilterOptions((prevOptions) => {
-      const newOptions = new Set(prevOptions);
-
-      // Handle mutually exclusive filters
-      if (key === 'enabled' && newOptions.has('disabled')) {
-        newOptions.delete('disabled');
-      } else if (key === 'disabled' && newOptions.has('enabled')) {
-        newOptions.delete('enabled');
-      }
-
-      // Toggle the clicked option
-      if (newOptions.has(key)) {
-        newOptions.delete(key);
-      } else {
-        newOptions.add(key);
-      }
-
-      return newOptions;
-    });
+    setFilterOptions((previous) => toggleLocalModFilter(previous, key));
   };
 
   const handleClearFilters = () => {
@@ -521,7 +487,8 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
   };
 
   // Block all navigation when modal is open
-  const modalIsOpen = installModPending || compileModPending || confirmModalOpen;
+  const modalIsOpen =
+    installModPending || compileModPending || confirmModalOpen || snapshotsOpen;
 
   useBlocker(({ currentLocation, nextLocation }) => {
     return modalIsOpen && currentLocation.pathname !== nextLocation.pathname;
@@ -541,25 +508,42 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
         : null
     : null;
   const localModsOverview = getLocalModsOverview(installedMods);
+  const filterLabels: Record<string, string> = {
+    enabled: t('home.filter.enabled'),
+    disabled: t('home.filter.disabled'),
+    'update-available': t('home.filter.updateAvailable'),
+    'local-drafts': t('home.filter.localDrafts'),
+    'needs-compile': t('home.filter.needsCompile'),
+    'logging-enabled': t('home.filter.loggingEnabled'),
+  };
+  const searchLabel = t('home.filter.search', {
+    defaultValue:
+      i18n.resolvedLanguage === 'en'
+        ? 'Search by name, ID, author or description'
+        : t('modSearch.placeholder'),
+  });
+  const filterMenuLabel = t('home.filter.menu', {
+    defaultValue: 'Filter installed mods',
+  });
+  const viewModeLabel =
+    viewMode === 'grid'
+      ? t('home.filter.listView', { defaultValue: 'Switch to list view' })
+      : t('home.filter.gridView', { defaultValue: 'Switch to grid view' });
   const quickFocusItems = [
     {
       key: 'local-drafts',
-      label: t('home.filter.localDrafts'),
       count: localModsOverview.localDrafts,
     },
     {
       key: 'needs-compile',
-      label: t('home.filter.needsCompile'),
       count: localModsOverview.needsCompile,
     },
     {
       key: 'logging-enabled',
-      label: t('home.filter.loggingEnabled'),
       count: localModsOverview.loggingEnabled,
     },
     {
       key: 'update-available',
-      label: t('home.filter.updateAvailable'),
       count: localModsOverview.updates,
     },
   ];
@@ -587,7 +571,7 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
     },
   ];
 
-  const noInstalledMods = Object.keys(installedMods).length === 0;
+  const noInstalledMods = localModsOverview.totalInstalled === 0;
   const noFilteredResults = installedModsFilteredAndSorted.length === 0 && !noInstalledMods;
 
   return (
@@ -623,9 +607,10 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
                 <QuickFocusButton
                   key={item.key}
                   $active={filterOptions.has(item.key)}
+                  aria-pressed={filterOptions.has(item.key)}
                   onClick={() => handleFilterChange(item.key)}
                 >
-                  {item.label} ({item.count})
+                  {filterLabels[item.key]} ({item.count})
                 </QuickFocusButton>
               ))}
             </QuickFocusRow>
@@ -634,12 +619,23 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
             <h2>
               <SectionIcon icon={faHdd} /> {t('home.installedMods.title')}
             </h2>
+            <Button aria-haspopup="dialog" onClick={() => setSnapshotsOpen(true)}>
+              <SectionIcon icon={faClockRotateLeft} /> {t('home.snapshots.open', 'Snapshots')}
+            </Button>
           </SectionHeader>
+          {snapshotsOpen && (
+            <InventorySnapshotsModal
+              installedMods={installedMods}
+              onClose={() => setSnapshotsOpen(false)}
+            />
+          )}
           {!noInstalledMods && (
             <SearchFilterContainer>
               <SearchFilterInput
+                ref={filterInput}
                 prefix={<FontAwesomeIcon icon={faSearch} />}
-                placeholder={t('modSearch.placeholder') as string}
+                placeholder={searchLabel}
+                aria-label={searchLabel}
                 allowClear
                 value={filterText}
                 onChange={(e) => setFilterText(e.target.value)}
@@ -652,30 +648,10 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
                 onOpenChange={setFilterDropdownOpen}
                 menu={{
                   items: [
-                    {
-                      label: t('home.filter.enabled'),
-                      key: 'enabled',
-                    },
-                    {
-                      label: t('home.filter.disabled'),
-                      key: 'disabled',
-                    },
-                    {
-                      label: t('home.filter.updateAvailable'),
-                      key: 'update-available',
-                    },
-                    {
-                      label: t('home.filter.localDrafts'),
-                      key: 'local-drafts',
-                    },
-                    {
-                      label: t('home.filter.needsCompile'),
-                      key: 'needs-compile',
-                    },
-                    {
-                      label: t('home.filter.loggingEnabled'),
-                      key: 'logging-enabled',
-                    },
+                    ...Object.entries(filterLabels).map(([key, label]) => ({
+                      key,
+                      label,
+                    })),
                     {
                       type: 'divider',
                     },
@@ -698,17 +674,66 @@ function ModsBrowserLocal({ ContentWrapper }: Props) {
                 }}
               >
                 <IconButton
+                  aria-label={filterMenuLabel}
+                  title={filterMenuLabel}
+                  aria-haspopup="menu"
+                  aria-expanded={filterDropdownOpen}
                   type={filterOptions.size > 0 ? 'primary' : undefined}
                 >
                   <FontAwesomeIcon icon={faFilter} />
                 </IconButton>
               </DropdownModal>
               <IconButton
+                aria-label={viewModeLabel}
+                title={viewModeLabel}
                 onClick={() => handleViewModeChange(viewMode === 'grid' ? 'list' : 'grid')}
               >
                 <FontAwesomeIcon icon={viewMode === 'grid' ? faList : faGripVertical} />
               </IconButton>
             </SearchFilterContainer>
+          )}
+          {!noInstalledMods && (
+            <FilterSummary>
+              <span role="status" aria-atomic="true">
+                {t('home.filter.results', {
+                  defaultValue: 'Showing {{shown}} of {{total}}',
+                  shown: installedModsFilteredAndSorted.length,
+                  total: localModsOverview.totalInstalled,
+                })}
+              </span>
+              {Array.from(filterOptions, (key) => (
+                <Button
+                  key={key}
+                  size="small"
+                  shape="round"
+                  aria-label={t('home.filter.remove', {
+                    defaultValue: 'Remove filter {{label}}',
+                    label: filterLabels[key],
+                  })}
+                  onClick={() => {
+                    handleFilterChange(key);
+                    filterInput.current?.focus();
+                  }}
+                >
+                  {filterLabels[key]} <span aria-hidden="true">×</span>
+                </Button>
+              ))}
+              {(filterText.length > 0 || filterOptions.size > 0) && (
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => {
+                    setFilterText('');
+                    handleClearFilters();
+                    filterInput.current?.focus();
+                  }}
+                >
+                  {t('home.filter.clearAll', {
+                    defaultValue: 'Clear search and filters',
+                  })}
+                </Button>
+              )}
+            </FilterSummary>
           )}
           {noInstalledMods ? (
             <Empty

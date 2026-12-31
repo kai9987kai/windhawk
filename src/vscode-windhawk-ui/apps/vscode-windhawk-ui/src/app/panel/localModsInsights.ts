@@ -45,7 +45,7 @@ export function getLocalModsOverview(
 export function matchesLocalModFilters(
   modId: string,
   mod: LocalModDetails,
-  filterOptions: Set<string>
+  filterOptions: ReadonlySet<string>
 ): boolean {
   if (filterOptions.has('enabled') && (!mod.config || mod.config.disabled)) {
     return false;
@@ -72,4 +72,59 @@ export function matchesLocalModFilters(
   }
 
   return true;
+}
+
+export function toggleLocalModFilter(
+  current: ReadonlySet<string>,
+  key: string
+): Set<string> {
+  const next = new Set(current);
+  if (key === 'enabled') {
+    next.delete('disabled');
+  } else if (key === 'disabled') {
+    next.delete('enabled');
+  }
+
+  if (!next.delete(key)) {
+    next.add(key);
+  }
+  return next;
+}
+
+export function filterAndSortLocalMods<T extends LocalModDetails>(
+  installedMods: Record<string, T>,
+  query: string,
+  filters: ReadonlySet<string>
+): [string, T][] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+
+  return Object.entries(installedMods)
+    .filter(([id, mod]) => {
+      if (!matchesLocalModFilters(id, mod, filters)) {
+        return false;
+      }
+      if (!words.length) {
+        return true;
+      }
+
+      const { name, description, author } = mod.metadata ?? {};
+      const fields = [id, name, description, author].map((field) =>
+        field?.toLowerCase()
+      );
+      return words.every((word) => fields.some((field) => field?.includes(word)));
+    })
+    .sort(([idA, modA], [idB, modB]) => {
+      const localA = idA.startsWith('local@');
+      const localB = idB.startsWith('local@');
+      if (localA !== localB) {
+        return localA ? -1 : 1;
+      }
+
+      const titleA = (modA.metadata?.name || idA).toLowerCase();
+      const titleB = (modB.metadata?.name || idB).toLowerCase();
+      if (titleA !== titleB) {
+        return titleA < titleB ? -1 : 1;
+      }
+      return idA < idB ? -1 : idA > idB ? 1 : 0;
+    });
 }

@@ -82,6 +82,42 @@ Typical local preview workflow:
 
 Then open `http://127.0.0.1:4200/`.
 
+### Isolated webview checks on Windows
+
+This fork tracks dependency and build directories. To test source changes without replacing those files, run the following in PowerShell from the repository root. The temporary directory contains a separate webview build with sample data. Runtime warnings there come from fixtures.
+
+```powershell
+$source = Resolve-Path src\vscode-windhawk-ui
+$preview = Join-Path $env:TEMP ("windhawk-ui-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $preview | Out-Null
+Get-ChildItem -LiteralPath $source -Force -File | Where-Object Extension -ne '.log' |
+  Copy-Item -Destination $preview
+foreach ($dir in 'apps', 'libs', 'tools') {
+  Copy-Item -LiteralPath (Join-Path $source $dir) -Destination $preview -Recurse
+}
+Set-Location $preview
+$env:NX_DAEMON = 'false'
+npm.cmd ci --ignore-scripts --no-audit --no-fund
+node node_modules/jest/bin/jest.js --config apps/vscode-windhawk-ui/jest.config.ts --runInBand
+node node_modules/typescript/bin/tsc -p apps/vscode-windhawk-ui/tsconfig.app.json --noEmit
+node node_modules/typescript/bin/tsc -p apps/vscode-windhawk-ui/tsconfig.spec.json --noEmit
+node node_modules/eslint/bin/eslint.js "apps/vscode-windhawk-ui*/**/*.{ts,tsx,js,jsx}"
+node --max-old-space-size=4096 node_modules/nx/bin/nx.js build vscode-windhawk-ui --skip-nx-cache
+python -m http.server 4200 --bind 127.0.0.1 --directory dist/apps/vscode-windhawk-ui
+```
+
+Stop the preview with **Ctrl+C**. The original checkout and its packaged extension are unchanged by these checks.
+
+## Review changes to installed mods
+
+On **Home**, search by name, ID, author or description. Combine words and filters to narrow the list. Remove a filter with its chip, or use **Clear search and filters** to start over.
+
+1. Open **Snapshots** beside **Installed Mods** and save a named snapshot before changing your setup. Each snapshot covers the entire inventory, including filtered-out mods.
+2. Return to **Snapshots** and choose a saved name. **Changes** compares the snapshot with Home's current inventory. Select **Added**, **Removed**, **Changed** or **Unchanged** to narrow the comparison, or choose **All** and search by ID.
+3. To compare across devices, choose **Copy current JSON** or **Copy saved JSON** on one device and paste it into **Compare JSON** on the other. The pasted inventory stays in the dialog until you end the comparison or close it.
+
+The webview keeps up to five named snapshots in local storage. A snapshot records the time, mod IDs (including local draft IDs), displayed versions, enabled or uncompiled state and logging modes. Review these fields before sharing. Snapshot names stay local. Source code, paths, process rules, ratings and update notifications are excluded. Comparisons are read-only and cannot restore a setup.
+
 ## Recent UI improvements
 
 The webview UI now includes:
