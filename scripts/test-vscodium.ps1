@@ -68,14 +68,17 @@ $argsList = @(
 )
 $process = Start-Process -FilePath $exe -ArgumentList $argsList -Environment $variables -WorkingDirectory $work `
     -WindowStyle Hidden -RedirectStandardOutput "$work\out.log" -RedirectStandardError "$work\err.log" -PassThru
-if (!$process.WaitForExit(150000)) {
-    $process.Kill($true)
-    throw "Workbench timed out. See $work"
-}
-if (!(Test-Path -LiteralPath $report -PathType Leaf)) { throw "No editor test report. Exit $($process.ExitCode). See $work" }
+try {
+    if (!$process.WaitForExit(150000)) {
+        $process.Kill($true)
+        throw "Workbench timed out. See $work"
+    }
+    $exitCode = $process.ExitCode
+} finally { $process.Dispose() }
+if (!(Test-Path -LiteralPath $report -PathType Leaf)) { throw "No editor test report. Exit $exitCode. See $work" }
 $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
 $result | ConvertTo-Json -Depth 4
-if ($process.ExitCode -or !$result.success) { throw "Workbench test failed. See $work" }
+if ($exitCode -or !$result.success) { throw "Workbench test failed. See $work" }
 $rendererLogs = Get-ChildItem -LiteralPath "$profile\user-data\logs" -Recurse -File -Filter 'renderer.log'
 if (!$rendererLogs) { throw "Missing renderer logs. See $work" }
 $mainLogs = Get-ChildItem -LiteralPath "$profile\user-data\logs" -Recurse -File -Filter 'main.log'
