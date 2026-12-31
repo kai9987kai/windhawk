@@ -258,6 +258,16 @@ if (-not $engineRelativePath) {
     throw "Portable baseline is missing Storage/EnginePath: $portableAppConfigPath"
 }
 
+# Refuse the retired runtime before changing the existing staging directory.
+$runtimeUI = Join-Path $BasePortableRoot 'UI'
+if (-not (Test-Path -LiteralPath $runtimeUI) -and $FallbackRuntimeRoot) {
+    $runtimeUI = Join-Path $FallbackRuntimeRoot 'UI'
+}
+& node (Join-Path $RepoRoot 'scripts\check-dependencies.mjs') --runtime $runtimeUI
+if ($LASTEXITCODE -ne 0) {
+    throw 'Runtime dependency check failed. Staging was not changed.'
+}
+
 if (Test-Path $installerBuildRoot) {
     Remove-Item -Path $installerBuildRoot -Recurse -Force
 }

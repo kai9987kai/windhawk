@@ -427,8 +427,6 @@ function buildReviewabilitySummary(
   }
 
   return items.join(' | ');
-
-  return items.join(' · ');
 }
 
 function buildInstallSignals(

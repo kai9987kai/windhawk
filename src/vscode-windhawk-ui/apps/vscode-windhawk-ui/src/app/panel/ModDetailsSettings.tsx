@@ -845,14 +845,13 @@ class YamlConverter {
     const trimmed = compacted.slice(0, lastNonEmpty + 1);
 
     // Clean nested objects
-    const cleaned = trimmed.
-      map(value => {
-        if (isPlainObject(value)) {
-          return this.cleanObject(value);
-        }
+    const cleaned = trimmed.map((value) => {
+      if (isPlainObject(value)) {
+        return this.cleanObject(value);
+      }
 
-        return value;
-      });
+      return value;
+    });
 
     return cleaned;
   }
@@ -1424,7 +1423,6 @@ function YamlEditor({ yamlText, onYamlTextChange }: YamlEditorProps) {
             const contextmenu = editor.getContribution('editor.contrib.contextmenu') as any;
             if (contextmenu && contextmenu._getMenuActions) {
               const realMethod = contextmenu._getMenuActions;
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
               contextmenu._getMenuActions = function () {
                 // eslint-disable-next-line prefer-rest-params
                 const items = realMethod.apply(contextmenu, arguments);

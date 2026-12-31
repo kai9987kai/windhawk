@@ -24,8 +24,18 @@ jobs:
         with:
           node-version: 24
 
-      - name: Install dependencies
-        run: npm install --ignore-scripts --no-package-lock
+      - name: Check source lockfiles and runtime policy
+        working-directory: .
+        run: |
+          node --test scripts/check-dependencies.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check-dependencies.mjs
+
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Audit all dependencies
+        run: npm audit --ignore-scripts --include=dev --include=optional --audit-level=low
 
       - name: Typecheck
         run: npx tsc -p . --noEmit
@@ -47,8 +57,11 @@ jobs:
         with:
           node-version: 24
 
-      - name: Install dependencies
-        run: npm install --ignore-scripts --no-package-lock
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Audit all dependencies
+        run: npm audit --ignore-scripts --include=dev --include=optional --audit-level=low
 
       - name: Lint app
         run: npx nx lint vscode-windhawk-ui
@@ -62,5 +75,21 @@ jobs:
       - name: Typecheck
         run: npx tsc -p apps/vscode-windhawk-ui/tsconfig.app.json --noEmit
 
+      - name: Typecheck tests
+        run: npx tsc -p apps/vscode-windhawk-ui/tsconfig.spec.json --noEmit
+
+      - name: Typecheck e2e
+        run: npx tsc -p apps/vscode-windhawk-ui-e2e/tsconfig.json --noEmit
+
       - name: Build
         run: npx nx build vscode-windhawk-ui
+
+      - name: Verify production webview assets
+        run: node ../../scripts/check-webview.mjs
+
+      - name: Install the locked Cypress test runner
+        run: npx cypress install
+
+      - name: Exercise the sample webview in a browser
+        timeout-minutes: 8
+        run: npx nx run vscode-windhawk-ui-e2e:e2e --skip-nx-cache

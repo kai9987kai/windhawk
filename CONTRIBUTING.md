@@ -8,13 +8,21 @@
 
 ## Quick verification
 
-These commands are the fastest checks currently verified in this repository.
+Use Node.js 24 and npm 11. Run the following offline checks from the repository root. They use the Git index, so stage intended changes before checking which generated files are tracked.
+
+```powershell
+node --test scripts/check-dependencies.test.mjs
+node scripts/check-dependencies.mjs
+```
+
+Start each package's checks at the repository root. CI uses the committed lockfiles and audits development, optional and runtime dependencies. Lifecycle scripts are disabled during installation. An audit failure needs investigation even if a build passes.
 
 ### VS Code extension
 
 ```powershell
 cd src\vscode-windhawk
-npm install --ignore-scripts --no-package-lock
+npm ci --ignore-scripts --no-audit --no-fund
+npm audit --ignore-scripts --include=dev --include=optional --audit-level=low
 npx tsc -p . --noEmit
 npm run lint
 ```
@@ -23,13 +31,19 @@ npm run lint
 
 ```powershell
 cd src\vscode-windhawk-ui
-npm install --ignore-scripts --no-package-lock
+npm ci --ignore-scripts --no-audit --no-fund
+npm audit --ignore-scripts --include=dev --include=optional --audit-level=low
 npx nx lint vscode-windhawk-ui
 npx nx lint vscode-windhawk-ui-e2e
 npx nx test vscode-windhawk-ui --runInBand
 npx tsc -p apps\vscode-windhawk-ui\tsconfig.app.json --noEmit
+npx tsc -p apps\vscode-windhawk-ui\tsconfig.spec.json --noEmit
+npx tsc -p apps\vscode-windhawk-ui-e2e\tsconfig.json --noEmit
 npx nx build vscode-windhawk-ui
+node ../../scripts/check-webview.mjs
 ```
+
+To run the browser suite after the checks above, use `npx cypress install` followed by `npx nx run vscode-windhawk-ui-e2e:e2e --skip-nx-cache` in the UI workspace. Cypress downloads its test runner separately because the install above skips lifecycle scripts. The tests use a local webview with sample data on port 4201.
 
 ## Native build prerequisites
 
@@ -62,6 +76,8 @@ cmd /c "call `"$vsPath\VC\Auxiliary\Build\vcvars64.bat`" && cd /d src\windhawk &
 - If you add new automated checks, prefer commands that can run headlessly in CI.
 
 ## Portable release packaging
+
+The old generated installer, archive and staged editor have been retired from the source tree. Never reuse those copies. The manifest check runs before staging and covers the Electron target, cookie, xml2js and the clangd extension's esbuild declaration. It also applies when skipping a build. Missing or incompatible runtime metadata must be resolved before packaging. A passing manifest check cannot establish the provenance of the editor binary or compatibility of native modules. See [dependency checks](docs/dependency-checks.md).
 
 - Refresh the native binaries first. The packaging script does not rebuild `src\windhawk\Release` for you.
 - A verified native-build fallback is:

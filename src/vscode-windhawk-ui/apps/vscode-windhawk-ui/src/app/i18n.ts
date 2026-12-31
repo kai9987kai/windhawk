@@ -2,47 +2,28 @@ import i18n from 'i18next';
 import Backend from 'i18next-http-backend';
 import { initReactI18next } from 'react-i18next';
 
-let initialized = false;
 const defaultLanguage = 'en';
+let requestedLanguage = defaultLanguage;
 
-function i18nInitialize(language: string) {
-  i18n
-    // load translation using http -> see /public/locales (i.e. https://github.com/i18next/react-i18next/tree/master/example/react/public/locales)
-    // learn more: https://github.com/i18next/i18next-http-backend
-    .use(Backend)
-    // pass the i18n instance to react-i18next.
-    .use(initReactI18next)
-    // init i18next
-    // for all options read: https://www.i18next.com/overview/configuration-options
-    .init({
-      lng: language,
-      fallbackLng: defaultLanguage,
-      //debug: true,
-
-      returnNull: false,
-      returnEmptyString: false,
-
-      interpolation: {
-        escapeValue: false, // not needed for react as it escapes by default
-      },
-
-      react: {
-        useSuspense: false,
-      },
-
-      backend: {
-        // Use a relative load path.
-        loadPath: './locales/{{lng}}/{{ns}}.json',
-      },
-    });
-}
+// Register the React adapter before the first render. App can show its startup
+// screen while the extension sends settings and the locale files load.
+void i18n
+  .use(Backend)
+  .use(initReactI18next)
+  .init({
+    lng: defaultLanguage,
+    fallbackLng: defaultLanguage,
+    returnNull: false,
+    returnEmptyString: false,
+    interpolation: { escapeValue: false }, // React escapes text on render.
+    react: { useSuspense: false },
+    backend: { loadPath: './locales/{{lng}}/{{ns}}.json' },
+  });
 
 export function setLanguage(language?: string) {
-  if (initialized) {
-    i18n.changeLanguage(language || defaultLanguage);
-    return;
+  const next = language || defaultLanguage;
+  if (next !== requestedLanguage) {
+    requestedLanguage = next;
+    void i18n.changeLanguage(next);
   }
-
-  i18nInitialize(language || defaultLanguage);
-  initialized = true;
 }

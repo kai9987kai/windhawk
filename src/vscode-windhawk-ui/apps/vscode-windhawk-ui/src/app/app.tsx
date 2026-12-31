@@ -3,7 +3,7 @@ import 'prism-themes/themes/prism-vsc-dark-plus.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import 'react-diff-view/style/index.css';
 import { useTranslation } from 'react-i18next';
-import './App.css';
+import './app.css';
 import {
   AppUISettingsContext,
   AppUISettingsContextType,
@@ -235,6 +235,7 @@ function App() {
 
   const applyNewLanguage = useCallback((language?: string) => {
     setLanguage(language);
+    document.documentElement.lang = language || 'en';
     const rtlLanguages = ['ar', 'he', 'fa', 'ur'];
     if (language && rtlLanguages.includes(language.split('-')[0])) {
       setDirection('rtl');

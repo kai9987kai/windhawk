@@ -1,25 +1,54 @@
-// Reference:
-// https://github.com/ideafast/ideafast-portal/blob/59fb91104db81a86fc282491ac936d49fb4ef0e8/packages/itmat-ui-react/webpack.config.js#L7
-
-const webpack = require('webpack');
-const { composePlugins, withNx } = require('@nx/webpack');
-const { withReact } = require('@nx/react');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { EnvironmentPlugin } = require('webpack');
+const { NxAppWebpackPlugin } = require('@nx/webpack/app-plugin');
+const { NxReactWebpackPlugin } = require('@nx/react/webpack-plugin');
 const MonacoWebpackPlugin = require('monaco-editor-webpack-plugin');
-const { version } = require('../../package.json');
-
-module.exports = composePlugins(
-    withNx(),
-    withReact(),
-    (config) => {
-        config.plugins.splice(0, 0, new webpack.EnvironmentPlugin({
-          REACT_APP_VERSION: version,
-        }));
-
-        // Configure Monaco to only include YAML language support
-        config.plugins.push(new MonacoWebpackPlugin({
-            languages: ['yaml'],
-        }));
-
-        return config;
-    }
+const { version } = JSON.parse(
+  readFileSync(join(__dirname, '../../package.json'), 'utf8'),
 );
+
+module.exports = (_env, argv) => {
+  const production = argv.mode === 'production';
+
+  return {
+    output: {
+      path: join(__dirname, '../../dist/apps/vscode-windhawk-ui'),
+      clean: true,
+    },
+    devServer: {
+      host: '127.0.0.1',
+      port: 4200,
+      hot: !production,
+      historyApiFallback: true,
+    },
+    plugins: [
+      new EnvironmentPlugin({ REACT_APP_VERSION: version }),
+      new NxAppWebpackPlugin({
+        target: 'web',
+        compiler: 'babel',
+        index: './src/index.html',
+        main: './src/main.tsx',
+        polyfills: './src/polyfills.ts',
+        tsConfig: './tsconfig.app.json',
+        assets: ['./src/favicon.ico', './src/locales'],
+        fileReplacements: production
+          ? [
+              {
+                replace: join(__dirname, 'src/environments/environment.ts'),
+                with: join(__dirname, 'src/environments/environment.prod.ts'),
+              },
+            ]
+          : [],
+        optimization: production,
+        outputHashing: production ? 'all' : 'none',
+        sourceMap: !production,
+        namedChunks: !production,
+        extractLicenses: production,
+        vendorChunk: !production,
+      }),
+      new NxReactWebpackPlugin(),
+      new MonacoWebpackPlugin({ languages: ['yaml'] }),
+    ],
+  };
+};

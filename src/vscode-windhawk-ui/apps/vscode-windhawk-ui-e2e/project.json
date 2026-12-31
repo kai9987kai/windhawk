@@ -5,24 +5,18 @@
   "projectType": "application",
   "targets": {
     "e2e": {
-      "executor": "@nrwl/cypress:cypress",
+      "executor": "nx:run-commands",
       "options": {
-        "cypressConfig": "apps/vscode-windhawk-ui-e2e/cypress.config.ts",
-        "devServerTarget": "vscode-windhawk-ui:serve:e2e",
-        "testingType": "e2e"
+        "command": "cypress run --e2e --project apps/vscode-windhawk-ui-e2e"
       },
       "configurations": {
         "production": {
-          "devServerTarget": "vscode-windhawk-ui:serve:production"
+          "env": { "WINDHAWK_E2E_PRODUCTION": "true" }
         }
       }
     },
     "lint": {
-      "executor": "@nrwl/linter:eslint",
-      "outputs": ["{options.outputFile}"],
-      "options": {
-        "lintFilePatterns": ["apps/vscode-windhawk-ui-e2e/**/*.{js,ts}"]
-      }
+      "command": "eslint apps/vscode-windhawk-ui-e2e"
     }
   },
   "tags": [],

@@ -51,9 +51,7 @@ function EllipsisText(props: Props) {
               setTooltipHide(false);
             }
           },
-          ... (
-            tooltipHide ? { open: false } : {}
-          )
+          ...(tooltipHide ? { open: false } : {}),
         },
       }}
     >
