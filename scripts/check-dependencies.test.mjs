@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -51,6 +58,9 @@ test('checks nested and optional tarballs for registry origin and integrity form
     { resolved: 'file:other-package' },
     { integrity: 'sha512-invalid' },
     { version: undefined },
+    { version: [] },
+    { resolved: ['https://registry.npmjs.org/demo/-/demo-2.0.0.tgz'] },
+    { integrity: ['sha512-' + Buffer.alloc(64).toString('base64')] },
   ]) {
     const lock = fixture();
     lock.packages['node_modules/demo/node_modules/other'] = {
@@ -155,21 +165,54 @@ test('rejects vulnerable and ambiguous ranges even in optional manifests', () =>
   );
 });
 
-test('CLI rejects a missing or old runtime without running its scripts', (t) => {
-  const ui = mkdtempSync(join(tmpdir(), 'windhawk-check-'));
-  t.after(() => rmSync(ui, { recursive: true, force: true }));
+// The fixture contains JSON and the standalone checker only. The checker gets
+// read access to the temporary directory and no permission to run children.
+function runtimeFixture(t) {
+  const root = mkdtempSync(join(tmpdir(), 'windhawk audit '));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const ui = join(root, 'UI');
   const app = join(ui, 'resources', 'app');
   const clangd = join(app, 'extensions', 'clangd');
-  const check = () =>
-    spawnSync(
+  const extension = join(root, 'src', 'vscode-windhawk');
+  const scripts = join(root, 'scripts');
+  const entry = join(scripts, 'check-dependencies.mjs');
+  mkdirSync(scripts);
+  mkdirSync(extension, { recursive: true });
+  copyFileSync(
+    fileURLToPath(new URL('./check-dependencies.mjs', import.meta.url)),
+    entry,
+  );
+  const lock = {
+    lockfileVersion: 3,
+    packages: {
+      '': { name: 'fixture', version: '1.0.0', ...runtime },
+      'node_modules/electron': {
+        version: pin,
+        resolved: `https://registry.npmjs.org/electron/-/electron-${pin}.tgz`,
+        integrity: 'sha512-' + Buffer.alloc(64).toString('base64'),
+      },
+    },
+  };
+  const lockPath = join(extension, 'package-lock.json');
+  writeFileSync(
+    join(extension, 'package.json'),
+    JSON.stringify(lock.packages['']),
+  );
+  writeFileSync(lockPath, JSON.stringify(lock));
+  function check(script = entry) {
+    const result = spawnSync(
       process.execPath,
-      [
-        fileURLToPath(new URL('./check-dependencies.mjs', import.meta.url)),
-        '--runtime',
-        ui,
-      ],
-      { encoding: 'utf8' },
+      ['--permission', `--allow-fs-read=${root}`, script, '--runtime', ui],
+      { encoding: 'utf8', cwd: root, timeout: 15000 },
     );
+    assert.ifError(result.error);
+    return result;
+  }
+  return { root, app, clangd, scripts, lock, lockPath, check };
+}
+
+test('CLI rejects a missing or old runtime without running its scripts', (t) => {
+  const { app, clangd, check } = runtimeFixture(t);
   assert.equal(check().status, 1);
   mkdirSync(clangd, { recursive: true });
   writeFileSync(
@@ -190,4 +233,108 @@ test('CLI rejects a missing or old runtime without running its scripts', (t) => 
   assert.equal(invalid.status, 1);
   for (const name of ['Electron', 'cookie', 'xml2js', 'esbuild'])
     assert.ok(invalid.stderr.includes(name));
+});
+
+test('CLI checks the extension lock before trusting a matching runtime declaration', (t) => {
+  const { app, lock, lockPath, check } = runtimeFixture(t);
+  mkdirSync(app, { recursive: true });
+  writeFileSync(join(app, 'package.json'), JSON.stringify(runtime));
+  const valid = check();
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.match(valid.stdout, /Runtime manifest checks passed/);
+
+  const record = lock.packages['node_modules/electron'];
+  record.version = '19.1.8';
+  writeFileSync(lockPath, JSON.stringify(lock));
+  const drift = check();
+  assert.equal(drift.status, 1);
+  assert.match(drift.stderr, /Electron/);
+
+  record.version = pin;
+  const resolved = record.resolved;
+  record.resolved = resolved.replace(pin, '19.1.8');
+  writeFileSync(lockPath, JSON.stringify(lock));
+  const wrongArchive = check();
+  assert.equal(wrongArchive.status, 1);
+  assert.match(wrongArchive.stderr, /Electron/);
+
+  record.resolved = resolved;
+  record.integrity = '';
+  writeFileSync(lockPath, JSON.stringify(lock));
+  const incomplete = check();
+  assert.equal(incomplete.status, 1);
+  assert.match(incomplete.stderr, /SHA-512/);
+});
+
+test('only a genuinely absent clangd directory is optional', (t) => {
+  const { app, clangd, check } = runtimeFixture(t);
+  mkdirSync(join(app, 'extensions'), { recursive: true });
+  writeFileSync(join(app, 'package.json'), '\uFEFF' + JSON.stringify(runtime));
+  assert.equal(check().status, 0);
+  mkdirSync(clangd);
+  const missing = check();
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /clangd/);
+  const file = join(clangd, 'package.json');
+  for (const content of ['{', 'null', '[]', '{"dependencies":false}']) {
+    writeFileSync(file, content);
+    assert.equal(check().status, 1, content);
+  }
+  writeFileSync(file, JSON.stringify({ dependencies: { esbuild: '^0.25.0' } }));
+  const valid = check();
+  assert.equal(valid.status, 0, valid.stderr);
+});
+
+test('malformed dependency groups cannot hide additional declarations', () => {
+  for (const dependencies of [null, 0, false, [], 'invalid']) {
+    assert.throws(
+      () => checkRuntime({ ...runtime, dependencies }, null, pin),
+      /dependencies/,
+    );
+    assert.throws(
+      () => checkRuntime(runtime, { optionalDependencies: dependencies }, pin),
+      /optionalDependencies/,
+    );
+  }
+});
+
+test('the same lower bounds apply to both runtime manifests in every dependency group', () => {
+  for (const field of [
+    'dependencies',
+    'devDependencies',
+    'optionalDependencies',
+  ]) {
+    for (const name of ['cookie', 'xml2js', 'esbuild']) {
+      const deps = { [field]: { [name]: '0.1.0' } };
+      const app = { [field]: { electron: pin, ...deps[field] } };
+      assert.throws(() => checkRuntime(app, null, pin), new RegExp(name));
+      assert.throws(() => checkRuntime(runtime, deps, pin), new RegExp(name));
+    }
+  }
+});
+
+test('rejects a linked component even if its target has a valid manifest', (t) => {
+  const { root, app, clangd, check } = runtimeFixture(t);
+  mkdirSync(join(app, 'extensions'), { recursive: true });
+  writeFileSync(join(app, 'package.json'), JSON.stringify(runtime));
+  const other = join(root, 'other');
+  mkdirSync(other);
+  writeFileSync(join(other, 'package.json'), '{}');
+  symlinkSync(other, clangd, process.platform === 'win32' ? 'junction' : 'dir');
+  const invalid = check();
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /Expected a directory: .*clangd/);
+});
+
+test('invoking the checker through a directory link still runs the checks', (t) => {
+  const { root, scripts, check } = runtimeFixture(t);
+  const alias = join(root, 'linked scripts');
+  symlinkSync(
+    scripts,
+    alias,
+    process.platform === 'win32' ? 'junction' : 'dir',
+  );
+  const invalid = check(join(alias, 'check-dependencies.mjs'));
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /ENOENT/);
 });

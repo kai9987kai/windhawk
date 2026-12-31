@@ -13,6 +13,7 @@ Use Node.js 24 and npm 11. Run the following offline checks from the repository 
 ```powershell
 node --test scripts/check-dependencies.test.mjs
 node scripts/check-dependencies.mjs
+./scripts/check-runtime-policy.ps1
 ```
 
 Start each package's checks at the repository root. CI uses the committed lockfiles and audits development, optional and runtime dependencies. Lifecycle scripts are disabled during installation. An audit failure needs investigation even if a build passes.

@@ -1,28 +1,50 @@
 // Offline checks run before any project dependency is installed.
 // CI also runs npm audit against both complete lockfiles for current advisories.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const readJson = (file) =>
-  JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
 const projects = ['src/vscode-windhawk', 'src/vscode-windhawk-ui'];
+const groups = ['dependencies', 'devDependencies', 'optionalDependencies'];
+
+function requireObject(value, label) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`Expected a JSON object for ${label}`);
+  }
+}
+
+function readJson(file) {
+  if (!lstatSync(file).isFile())
+    throw new Error(`Expected a regular file: ${file}`);
+  const content = readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+  let data;
+  try {
+    data = JSON.parse(content);
+  } catch {
+    throw new Error(`Invalid JSON in ${file}`);
+  }
+  requireObject(data, file);
+  return data;
+}
+
+function checkGroups(manifest) {
+  requireObject(manifest, 'package manifest');
+  for (const field of groups) {
+    if (Object.hasOwn(manifest, field)) requireObject(manifest[field], field);
+  }
+}
 
 export function checkLock(manifest, lock) {
   if (lock.lockfileVersion !== 3 || !lock.packages?.['']) {
     throw new Error('Expected a complete npm v3 lockfile');
   }
   const top = lock.packages[''];
-  for (const field of [
-    'name',
-    'version',
-    'dependencies',
-    'devDependencies',
-    'optionalDependencies',
-  ]) {
+  checkGroups(manifest);
+  checkGroups(top);
+  for (const field of ['name', 'version', ...groups]) {
     if (!isDeepStrictEqual(manifest[field], top[field])) {
       throw new Error(`Manifest and lock disagree on ${field}`);
     }
@@ -31,8 +53,11 @@ export function checkLock(manifest, lock) {
   for (const name of paths) {
     const entry = lock.packages[name];
     if (
-      !entry.version ||
+      typeof entry?.version !== 'string' ||
+      !entry.version.trim() ||
+      typeof entry.resolved !== 'string' ||
       !/^https:\/\/registry\.npmjs\.org\//.test(entry.resolved) ||
+      typeof entry.integrity !== 'string' ||
       !/^sha512-[a-zA-Z0-9+/]{86}==$/.test(entry.integrity)
     ) {
       throw new Error(
@@ -40,11 +65,7 @@ export function checkLock(manifest, lock) {
       );
     }
   }
-  for (const field of [
-    'dependencies',
-    'devDependencies',
-    'optionalDependencies',
-  ]) {
+  for (const field of groups) {
     for (const name of Object.keys(top[field] ?? {})) {
       if (!lock.packages[`node_modules/${name}`]) {
         throw new Error(`Missing locked dependency ${name}`);
@@ -81,48 +102,92 @@ function atLeast(range, minimum) {
   return true;
 }
 
-export function checkRuntime(app, clangd, pin) {
-  const problems = [];
-  const groups = ['dependencies', 'devDependencies', 'optionalDependencies'];
-  const electron = groups.flatMap((field) =>
-    Object.hasOwn(app[field] ?? {}, 'electron') ? [app[field].electron] : [],
+function declarations(manifest, name) {
+  return groups.flatMap((field) =>
+    Object.hasOwn(manifest[field] ?? {}, name) ? [manifest[field][name]] : [],
   );
-  if (
-    !/^\d+\.\d+\.\d+$/.test(pin) ||
-    !atLeast(pin, '45.8.3') ||
-    !electron.length ||
-    electron.some((version) => version !== pin)
-  ) {
+}
+
+function matchesElectron(versions, pin) {
+  return (
+    atLeast(pin, '45.8.3') &&
+    /^\d/.test(pin) &&
+    versions.length > 0 &&
+    versions.every((version) => version === pin)
+  );
+}
+
+export function checkRuntime(app, clangd, pin) {
+  checkGroups(app);
+  if (clangd != null) checkGroups(clangd);
+  const problems = [];
+  const electron = declarations(app, 'electron');
+  if (!matchesElectron(electron, pin)) {
+    const found = electron.map((value) => JSON.stringify(value)).join(', ');
     problems.push(
-      `Expected Electron ${pin} matching the extension's audited build target, found ${electron.join(', ') || 'no version'}`,
+      `Expected Electron ${pin} matching the extension's locked target, found ${found || 'no version'}`,
     );
   }
-  for (const [manifest, name, floor] of [
-    [app, 'cookie', '0.7.0'],
-    [app, 'xml2js', '0.5.0'],
-    [clangd, 'esbuild', '0.25.0'],
+  for (const [name, floor] of [
+    ['cookie', '0.7.0'],
+    ['xml2js', '0.5.0'],
+    ['esbuild', '0.25.0'],
   ]) {
-    for (const field of groups) {
-      const deps = manifest?.[field];
-      if (deps && Object.hasOwn(deps, name) && !atLeast(deps[name], floor)) {
-        problems.push(
-          `${name} needs a supported range starting at ${floor} or newer`,
-        );
-      }
+    const versions = [
+      ...declarations(app, name),
+      ...declarations(clangd ?? {}, name),
+    ];
+    if (versions.some((version) => !atLeast(version, floor))) {
+      problems.push(
+        `${name} needs a supported range starting at ${floor} or newer`,
+      );
     }
   }
   if (problems.length) throw new Error(problems.join('\n'));
 }
 
+function checkProject(project) {
+  const manifest = readJson(join(root, project, 'package.json'));
+  const lock = readJson(join(root, project, 'package-lock.json'));
+  const count = checkLock(manifest, lock);
+  const pin = manifest.devDependencies?.electron;
+  if (project === projects[0]) {
+    const locked = lock.packages['node_modules/electron'];
+    if (
+      !matchesElectron(declarations(manifest, 'electron'), pin) ||
+      locked?.version !== pin ||
+      locked.resolved !==
+        `https://registry.npmjs.org/electron/-/electron-${pin}.tgz`
+    ) {
+      throw new Error(
+        'Electron declarations, locked version and tarball must agree on an exact supported target',
+      );
+    }
+  }
+  return { count, pin };
+}
+
+// Treat an absent optional component differently from a partial or linked one.
+function directory(parent, name, { optional = false } = {}) {
+  const path = join(parent, name);
+  const entry = lstatSync(path, { throwIfNoEntry: !optional });
+  if (!entry) return null;
+  if (!entry.isDirectory()) throw new Error(`Expected a directory: ${path}`);
+  return path;
+}
+
 function main(args) {
-  const ext = readJson(join(root, projects[0], 'package.json'));
-  const pin = ext.devDependencies.electron;
-  if (args.length === 2 && args[0] === '--runtime') {
-    const app = join(resolve(args[1]), 'resources', 'app');
-    const clangd = join(app, 'extensions', 'clangd', 'package.json');
+  if (args.length === 2 && args[0] === '--runtime' && args[1].trim()) {
+    const { pin } = checkProject(projects[0]);
+    const resources = directory(resolve(args[1]), 'resources');
+    const app = directory(resources, 'app');
+    const manifest = readJson(join(app, 'package.json'));
+    const extensions = directory(app, 'extensions', { optional: true });
+    const clangd =
+      extensions && directory(extensions, 'clangd', { optional: true });
     checkRuntime(
-      readJson(join(app, 'package.json')),
-      existsSync(clangd) ? readJson(clangd) : null,
+      manifest,
+      clangd ? readJson(join(clangd, 'package.json')) : null,
       pin,
     );
     console.log(
@@ -141,31 +206,17 @@ function main(args) {
   });
   checkTrackedFiles(files.split('\0'));
   for (const project of projects) {
-    const manifest = readJson(join(root, project, 'package.json'));
-    const lock = readJson(join(root, project, 'package-lock.json'));
-    const count = checkLock(manifest, lock);
-    if (project === projects[0]) {
-      checkRuntime(
-        {
-          devDependencies: {
-            electron: lock.packages['node_modules/electron']?.version,
-          },
-        },
-        null,
-        pin,
-      );
-    }
+    const { count } = checkProject(project);
     console.log(`${project}: verified ${count} package records`);
   }
 }
 
-const entry = process.argv[1] && resolve(process.argv[1]);
-const file = fileURLToPath(import.meta.url);
+// Older versions of Node lack import.meta.main. Compare real paths on those
+// versions so launching through a Windows junction cannot skip the CLI.
 if (
-  entry &&
-  (entry === file ||
-    (process.platform === 'win32' &&
-      entry.toLowerCase() === file.toLowerCase()))
+  import.meta.main ??
+  (process.argv[1] &&
+    realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
 ) {
   try {
     main(process.argv.slice(2));
