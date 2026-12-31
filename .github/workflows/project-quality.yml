@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   native-windows:
-    runs-on: windows-2025
+    # The solution uses v143 and its matching ATL headers.
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v6
         with:
