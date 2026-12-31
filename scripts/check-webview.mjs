@@ -27,10 +27,20 @@ for (const entry of ['main', 'runtime', 'polyfills']) {
     'Missing hashed script: ' + entry,
   );
 }
-assert.ok(
-  assets.some((file) => /^main\.[a-f\d]+\.css$/.test(file)),
-  'Missing hashed main stylesheet',
-);
+const mainStyle = assets.find((file) => /^main\.[a-f\d]+\.css$/.test(file));
+assert.ok(mainStyle, 'Missing hashed main stylesheet');
+const styles = readFileSync(join(dist, mainStyle), 'utf8');
+for (const selector of [
+  '.ant-btn',
+  '.app-boot__hero',
+  '.setup-assistant__actions',
+  'data-windhawk-layout',
+  'data-windhawk-density',
+  'data-windhawk-performance',
+  'data-windhawk-reduce-motion',
+]) {
+  assert.ok(styles.includes(selector), 'Missing workspace selector: ' + selector);
+}
 for (const file of [
   ...assets,
   'favicon.ico',

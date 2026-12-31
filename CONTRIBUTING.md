@@ -39,9 +39,13 @@ npx nx test vscode-windhawk-ui --runInBand
 npx tsc -p apps\vscode-windhawk-ui\tsconfig.app.json --noEmit
 npx tsc -p apps\vscode-windhawk-ui\tsconfig.spec.json --noEmit
 npx tsc -p apps\vscode-windhawk-ui-e2e\tsconfig.json --noEmit
+npm run build-css
+git diff --exit-code --ignore-cr-at-eol -- apps/vscode-windhawk-ui/src/app/app.css
 npx nx build vscode-windhawk-ui
 node ../../scripts/check-webview.mjs
 ```
+
+Edit `app.less` and run `npm run build-css` to regenerate the Ant Design theme in `app.css`. Put application layout, motion and startup rules in `workspace.css` so regenerating the theme leaves them intact.
 
 To run the browser suite after the checks above, use `npx cypress install` followed by `npx nx run vscode-windhawk-ui-e2e:e2e --skip-nx-cache` in the UI workspace. Cypress downloads its test runner separately because the install above skips lifecycle scripts. The tests use a local webview with sample data on port 4201.
 

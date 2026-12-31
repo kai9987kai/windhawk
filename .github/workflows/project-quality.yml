@@ -81,6 +81,12 @@ jobs:
       - name: Typecheck e2e
         run: npx tsc -p apps/vscode-windhawk-ui-e2e/tsconfig.json --noEmit
 
+      - name: Verify the generated Ant Design theme
+        run: |
+          npm run build-css
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code --ignore-cr-at-eol -- apps/vscode-windhawk-ui/src/app/app.css
+
       - name: Build
         run: npx nx build vscode-windhawk-ui
 

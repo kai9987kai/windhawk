@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import 'react-diff-view/style/index.css';
 import { useTranslation } from 'react-i18next';
 import './app.css';
+import './workspace.css';
 import {
   AppUISettingsContext,
   AppUISettingsContextType,
